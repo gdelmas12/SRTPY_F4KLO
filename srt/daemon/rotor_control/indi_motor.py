@@ -4,7 +4,7 @@ Motor driver for antennas controlled via the INDI protocol (indiclient).
 
 """
 try:
-    from indiclient import indiclient as IndiClient
+    from indiclient.indiclient import indiclient as IndiClient
     HAS_INDICLIENT = True
 except ImportError:
     HAS_INDICLIENT = False
