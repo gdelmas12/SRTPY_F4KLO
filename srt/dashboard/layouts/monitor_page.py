@@ -47,8 +47,12 @@ from srt import config_loader
 root_folder = Path(__file__).parent.parent.parent.parent
 
 
-def get_all_objects(config_file="config/sky_coords.csv",):
-    table = Table.read(Path(root_folder, config_file), format="ascii.csv")
+def get_all_objects(config_dir=None, config_file="sky_coords.csv"):
+    if config_dir is not None:
+        csv_path = Path(config_dir, config_file)
+    else:
+        csv_path = Path(root_folder, "config", config_file)
+    table = Table.read(str(csv_path), format="ascii.csv")
     all_objects = ["Sun", "Moon"]
     for index, row in enumerate(table):
         name = row["name"]
@@ -280,14 +284,14 @@ def generate_third_row():
 #     )
 
 
-def generate_popups(software):
+def generate_popups(software, config_dir=None):
     """Generates all 'Pop-up' Modal Components
 
     Returns
     -------
     Div Containing all Modal Components
     """
-    all_objects = get_all_objects()
+    all_objects = get_all_objects(config_dir=config_dir)
 
     if software == "Very Small Radio Telescope":
         vsrt_open = True
@@ -761,7 +765,7 @@ def generate_popups(software):
     )
 
 
-def generate_layout(software):
+def generate_layout(software, config_dir=None):
     """Generates the Basic Layout for the Monitor Page
 
     Returns
@@ -826,7 +830,7 @@ def generate_layout(software):
                 generate_first_row(),
                 generate_second_row(),
                 generate_third_row(),
-                generate_popups(software),
+                generate_popups(software, config_dir=config_dir),
                 html.Div(id="signal", style={"display": "none"}),
             ]
         )
@@ -840,7 +844,7 @@ def generate_layout(software):
                 generate_srt_azel(),
                 generate_srt_second_row(),
                 generate_third_row(),
-                generate_popups(software),
+                generate_popups(software, config_dir=config_dir),
                 html.Div(id="signal", style={"display": "none"}),
             ]
         )

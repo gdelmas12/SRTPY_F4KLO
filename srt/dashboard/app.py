@@ -159,7 +159,7 @@ def generate_app(config_dir, config_dict):
     app.validation_layout = html.Div(
         [
             layout,
-            monitor_page.generate_layout(config_dict["SOFTWARE"]),
+            monitor_page.generate_layout(config_dict["SOFTWARE"], config_dir),
             system_page.generate_layout(),
             #    figure_page.generate_layout()
         ]
@@ -329,7 +329,7 @@ def generate_app(config_dir, config_dict):
         """
 
         if pathname in ["/", f"/{pages['Monitor Page']}"]:
-            return monitor_page.generate_layout(config_dict["SOFTWARE"])
+            return monitor_page.generate_layout(config_dict["SOFTWARE"], config_dir)
         elif pathname == f"/{pages['System Page']}":
             return system_page.generate_layout()
         # elif pathname == f"/{pages['Figure Page']}":
