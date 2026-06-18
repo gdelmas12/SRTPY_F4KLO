@@ -108,3 +108,5 @@ venv.bak/
 
 # Rever
 rever/
+CLAUDE.local.md
+.claude/settings.local.json
