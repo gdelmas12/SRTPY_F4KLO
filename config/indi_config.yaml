@@ -1,0 +1,17 @@
+# INDI server and device configuration
+# Used when MOTOR_TYPE is set to INDI in config.yaml
+
+# Address of the INDI server
+host: localhost
+port: 7624
+
+# Name of the INDI device that controls the antenna
+device: Telescope
+
+# INDI property and element names for azimuth
+az_property: HORIZONTAL_COORD
+az_element: AZ
+
+# INDI property and element names for elevation (altitude)
+el_property: HORIZONTAL_COORD
+el_element: ALT

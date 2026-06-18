@@ -1,0 +1,7 @@
+host: str()
+port: int()
+device: str()
+az_property: str()
+az_element: str()
+el_property: str()
+el_element: str()

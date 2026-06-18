@@ -6,6 +6,7 @@ Module for Managing Different Motor Objects
 from enum import Enum
 
 from .motors import NoMotor, Rot2Motor, H180Motor, PushRodMotor
+from .indi_motor import INDIMotor
 
 
 def angle_within_range(angle, limits):
@@ -25,6 +26,7 @@ class RotorType(Enum):
     ROT2 = "ALFASPID"
     H180 = "H180MOUNT"
     PUSH_ROD = "PUSHROD"
+    INDI = "INDI"
 
 
 class Rotor:
@@ -34,9 +36,11 @@ class Rotor:
     See Also
     --------
     motors.py
+    indi_motor.py
     """
 
-    def __init__(self, motor_type, port, baudrate, az_limits, el_limits):
+    def __init__(self, motor_type, port, baudrate, az_limits, el_limits,
+                 indi_config=None):
         """Initializes the Rotor with its Motor Object
 
         Parameters
@@ -44,11 +48,15 @@ class Rotor:
         motor_type : RotorType
             String enum Identifying the Type of Motor
         port : str
-            Serial Port Identifier String for Communicating with the Motor
+            Serial port (for serial motors) or "host:port" (for INDI)
+        baudrate : int
+            Baudrate for serial motors; ignored for INDI.
         az_limits : (float, float)
             Tuple of Lower and Upper Azimuth Limits
         el_limits : (float, float)
             Tuple of Lower and Upper Elevation Limits
+        indi_config : dict, optional
+            INDI-specific configuration (required when motor_type is INDI).
         """
         if motor_type == RotorType.NONE or motor_type == RotorType.NONE.value:
             self.motor = NoMotor(port, baudrate, az_limits, el_limits)
@@ -58,6 +66,13 @@ class Rotor:
             self.motor = H180Motor(port, baudrate, az_limits, el_limits)
         elif motor_type == RotorType.PUSH_ROD == RotorType.PUSH_ROD.value:
             self.motor = PushRodMotor(port, baudrate, az_limits, el_limits)
+        elif motor_type == RotorType.INDI or motor_type == RotorType.INDI.value:
+            if indi_config is None:
+                raise ValueError(
+                    "indi_config is required for INDI motor type. "
+                    "Add an indi_config.yaml to your configuration directory."
+                )
+            self.motor = INDIMotor(port, baudrate, az_limits, el_limits, indi_config)
         else:
             raise ValueError("Not a known motor type")
 

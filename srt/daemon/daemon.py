@@ -17,6 +17,7 @@ import json
 import numpy as np
 
 from .rotor_control.rotors import Rotor
+from srt.config_loader import load_indi_config
 from .radio_control.radio_task_starter import (
     RadioProcessTask,
     RadioSaveRawTask,
@@ -120,12 +121,20 @@ class SmallRadioTelescopeDaemon:
         self.ephemeris_cmd_location = None
 
         # Create Rotor Command Helper Object
+        indi_config = None
+        if self.motor_type == "INDI":
+            indi_config = load_indi_config(config_directory)
+            if indi_config is None:
+                raise FileNotFoundError(
+                    f"MOTOR_TYPE is INDI but no indi_config.yaml found in {config_directory}"
+                )
         self.rotor = Rotor(
             self.motor_type,
             self.motor_port,
             self.motor_baudrate,
             self.az_limits,
             self.el_limits,
+            indi_config=indi_config,
         )
         print("test", self.stow_location)
         self.rotor_location = self.stow_location
