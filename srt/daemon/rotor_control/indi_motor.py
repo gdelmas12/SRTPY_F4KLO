@@ -12,6 +12,10 @@ except ImportError:
 from threading import Thread
 from time import sleep
 
+from astropy.coordinates import SkyCoord, EarthLocation, AltAz, FK5
+from astropy.time import Time
+import astropy.units as u
+
 from .motors import Motor
 
 _DEFAULT_POLL_INTERVAL = 1.0
@@ -70,6 +74,19 @@ class INDIMotor(Motor):
         self._poll_interval = float(
             indi_config.get("poll_interval", _DEFAULT_POLL_INTERVAL)
         )
+        self._coordinate_system = indi_config.get("coordinate_system", "horizontal").lower()
+        if self._coordinate_system == "equatorial":
+            if "latitude" not in indi_config or "longitude" not in indi_config:
+                raise ValueError(
+                    "indi_config.yaml: 'latitude' et 'longitude' sont requis "
+                    "quand coordinate_system est 'equatorial'."
+                )
+            self._location = EarthLocation(
+                lat=float(indi_config["latitude"]) * u.deg,
+                lon=float(indi_config["longitude"]) * u.deg,
+            )
+        else:
+            self._location = None
 
         # Last known position — initialised to lower limits
         self._az = az_limits[0]
@@ -83,13 +100,41 @@ class INDIMotor(Motor):
         self._poll_thread.start()
         print(f"[INDIMotor] polling démarré (intervalle={self._poll_interval}s)")
 
+    def _equatorial_to_altaz(self, ra_hours, dec_deg):
+        """Convert RA/Dec (epoch-of-date, hours/degrees) to Az/El (degrees).
+
+        Uses FK5 equinox=now to match INDI's EQUATORIAL_EOD_COORD convention.
+        """
+        t = Time.now()
+        coord = SkyCoord(
+            ra=ra_hours * u.hourangle,
+            dec=dec_deg * u.deg,
+            frame=FK5(equinox=t),
+        )
+        altaz = coord.transform_to(AltAz(obstime=t, location=self._location))
+        return float(altaz.az.deg), float(altaz.alt.deg)
+
+    def _altaz_to_equatorial(self, az_deg, el_deg):
+        """Convert Az/El (degrees) to RA/Dec epoch-of-date (hours, degrees).
+
+        Inverse of _equatorial_to_altaz, used by point() when sending commands.
+        """
+        t = Time.now()
+        altaz = SkyCoord(
+            az=az_deg * u.deg,
+            alt=el_deg * u.deg,
+            frame=AltAz(obstime=t, location=self._location),
+        )
+        eod = altaz.transform_to(FK5(equinox=t))
+        return float(eod.ra.hour), float(eod.dec.deg)
+
     def _poll_loop(self):
         """Background thread: reads position from INDI at regular intervals."""
         while True:
             try:
-                az = self._client.get_float(self._device, self._az_prop, self._az_elem)
-                el = self._client.get_float(self._device, self._el_prop, self._el_elem)
-                if az is None or el is None:
+                val_a = self._client.get_float(self._device, self._az_prop, self._az_elem)
+                val_b = self._client.get_float(self._device, self._el_prop, self._el_elem)
+                if val_a is None or val_b is None:
                     # get_float returns None (not an exception) when the INDI property
                     # is unknown or hasn't been received yet — don't overwrite last
                     # valid position.
@@ -101,8 +146,12 @@ class INDIMotor(Motor):
                     )
                     print(f"[INDIMotor] {self._last_error}")
                 else:
-                    self._az = float(az)
-                    self._el = float(el)
+                    if self._coordinate_system == "equatorial":
+                        az, el = self._equatorial_to_altaz(float(val_a), float(val_b))
+                    else:
+                        az, el = float(val_a), float(val_b)
+                    self._az = az
+                    self._el = el
                     self._last_poll_ok = True
                     self._last_error = ""
             except Exception as exc:
@@ -124,6 +173,7 @@ class INDIMotor(Motor):
         return {
             "address": self._address,
             "device": self._device,
+            "coordinate_system": self._coordinate_system,
             "poll_interval": self._poll_interval,
             "last_poll_time": self._last_poll_time,
             "last_poll_ok": self._last_poll_ok,
@@ -142,6 +192,9 @@ class INDIMotor(Motor):
     def point(self, az, el):
         """Send an azimuth/elevation command to the INDI device.
 
+        When coordinate_system is 'equatorial', the Az/El target is converted
+        to RA/Dec (epoch-of-date) before being sent to the INDI server.
+
         Parameters
         ----------
         az : float
@@ -149,15 +202,16 @@ class INDIMotor(Motor):
         el : float
             Target elevation in degrees.
         """
-        print(f"[INDIMotor] point({az:.2f}, {el:.2f}) → {self._device} "
-              f"az={self._az_prop}/{self._az_elem} el={self._el_prop}/{self._el_elem}")
-        self._client.set_and_send_float(
-            self._device, self._az_prop, self._az_elem, az
-        )
-        self._client.set_and_send_float(
-            self._device, self._el_prop, self._el_elem, el
-        )
-        print(f"[INDIMotor] commandes envoyées (az={az:.2f}°, el={el:.2f}°)")
+        if self._coordinate_system == "equatorial":
+            val_a, val_b = self._altaz_to_equatorial(az, el)
+            print(f"[INDIMotor] point(az={az:.2f}°, el={el:.2f}°) "
+                  f"→ RA={val_a:.4f}h Dec={val_b:.4f}° (EOD)")
+        else:
+            val_a, val_b = az, el
+            print(f"[INDIMotor] point(az={az:.2f}°, el={el:.2f}°)")
+
+        self._client.set_and_send_float(self._device, self._az_prop, self._az_elem, val_a)
+        self._client.set_and_send_float(self._device, self._el_prop, self._el_elem, val_b)
         self._az = az
         self._el = el
 

@@ -191,13 +191,15 @@ def register_callbacks(app, config, status_thread):
         conn_label = "Connecté" if s["last_poll_ok"] else "Erreur de lecture"
         age_str = f"{age:.1f} s" if age is not None else "—"
         az, el = s["last_azel"]
+        coord_sys = s.get("coordinate_system", "horizontal")
         lines = [
             f"**Serveur** : `{s['address']}`  ",
             f"**Device** : `{s['device']}`  ",
+            f"**Système de coordonnées** : `{coord_sys}`  ",
             f"**Intervalle polling** : {s['poll_interval']} s  ",
             f"**Statut** : {conn_label}  ",
             f"**Dernière lecture** : il y a {age_str}  ",
-            f"**Position lue (Az, El)** : {az:.2f}°, {el:.2f}°",
+            f"**Position (Az, El)** : {az:.2f}°, {el:.2f}°",
         ]
         if not s["last_poll_ok"] and s.get("last_error"):
             lines.append(f"  \n⚠️ `{s['last_error']}`")

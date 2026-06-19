@@ -18,3 +18,14 @@ el_element: ALT
 
 # Interval in seconds between position reads from the INDI server (default: 1.0)
 poll_interval: 1.0
+
+# Coordinate system returned by the INDI server for the az/el properties above.
+# 'horizontal'  (default) : values are azimuth (deg) and elevation (deg) — used as-is.
+# 'equatorial'             : values are RA (hours) and Dec (degrees) in epoch-of-date;
+#                            automatic conversion to Az/El using the observer location below.
+#                            The point() command also converts Az/El → RA/Dec before sending.
+coordinate_system: horizontal
+
+# Observer location — required when coordinate_system is 'equatorial'.
+# latitude: 42.5    # degrees, positive north
+# longitude: -71.5  # degrees, positive east
