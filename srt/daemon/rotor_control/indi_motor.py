@@ -212,8 +212,8 @@ class INDIMotor(Motor):
 
         self._client.set_and_send_float(self._device, self._az_prop, self._az_elem, val_a)
         self._client.set_and_send_float(self._device, self._el_prop, self._el_elem, val_b)
-        self._az = az
-        self._el = el
+        # Do not update _az/_el here — the poll thread will read the actual
+        # position from the INDI server, avoiding a false "on target" state.
 
     def status(self):
         """Return the last position read by the polling thread.

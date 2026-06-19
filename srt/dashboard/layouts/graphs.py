@@ -231,38 +231,35 @@ def generate_az_el_graph(
         )
 
     if on_target:
-        title_text = f"Sur cible ✓  Az {current_location[0]:.1f}°  El {current_location[1]:.1f}°"
-        title_color = "green"
+        status_text = f"✓ Sur cible  Az {current_location[0]:.1f}°  El {current_location[1]:.1f}°"
+        status_color = "green"
     elif cmd_location is not None:
         az_cmd, el_cmd = cmd_location
-        title_text = (f"Pointage…  cible Az {az_cmd:.1f}°  El {el_cmd:.1f}°  |  "
-                      f"actuel Az {current_location[0]:.1f}°  El {current_location[1]:.1f}°")
-        title_color = "darkorange"
+        status_text = (f"⟳ Pointage…  cible Az {az_cmd:.1f}° El {el_cmd:.1f}°  |  "
+                       f"actuel Az {current_location[0]:.1f}° El {current_location[1]:.1f}°")
+        status_color = "darkorange"
     else:
-        title_text = ""
-        title_color = "black"
+        status_text = ""
+        status_color = "black"
 
     # Set axes ranges
     fig.update_layout(
-        title={
-            "text": f"<b><span style='color:{title_color}'>{title_text}</span></b>",
-            "y": 0.97,
-            "x": 0.5,
-            "xanchor": "center",
-            "yanchor": "top",
-        },
-        margin=dict(
-            l=20,
-            r=20,
-            b=20,
-            t=50,
-            pad=4,
-        ),
+        title=None,
+        margin=dict(l=20, r=20, b=50, t=20, pad=4),
         xaxis_title="Azimuth",
         yaxis_title="Elevation",
-        legend=dict(orientation="h", yanchor="bottom",
-                    y=1.02, xanchor="right", x=1),
+        legend=dict(orientation="h", yanchor="top", y=-0.12,
+                    xanchor="center", x=0.5),
     )
+    if status_text:
+        fig.add_annotation(
+            text=f"<b>{status_text}</b>",
+            xref="paper", yref="paper",
+            x=0.5, y=-0.22,
+            showarrow=False,
+            font=dict(size=12, color=status_color),
+            xanchor="center",
+        )
     fig.update_xaxes(range=[az_lower_display_lim, az_upper_display_lim])
     fig.update_yaxes(range=[el_lower_display_lim, el_upper_display_lim])
 
