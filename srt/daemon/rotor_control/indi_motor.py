@@ -77,6 +77,7 @@ class INDIMotor(Motor):
         self._address = port
         self._last_poll_time = None
         self._last_poll_ok = False
+        self._last_error = ""
 
         self._poll_thread = Thread(target=self._poll_loop, daemon=True, name="INDIMotor-poll")
         self._poll_thread.start()
@@ -88,11 +89,25 @@ class INDIMotor(Motor):
             try:
                 az = self._client.get_float(self._device, self._az_prop, self._az_elem)
                 el = self._client.get_float(self._device, self._el_prop, self._el_elem)
-                self._az = az
-                self._el = el
-                self._last_poll_ok = True
+                if az is None or el is None:
+                    # get_float returns None (not an exception) when the INDI property
+                    # is unknown or hasn't been received yet — don't overwrite last
+                    # valid position.
+                    self._last_poll_ok = False
+                    self._last_error = (
+                        f"get_float returned None — vérifier device={self._device!r}, "
+                        f"az_property={self._az_prop!r}/{self._az_elem!r}, "
+                        f"el_property={self._el_prop!r}/{self._el_elem!r}"
+                    )
+                    print(f"[INDIMotor] {self._last_error}")
+                else:
+                    self._az = float(az)
+                    self._el = float(el)
+                    self._last_poll_ok = True
+                    self._last_error = ""
             except Exception as exc:
                 self._last_poll_ok = False
+                self._last_error = str(exc)
                 print(f"[INDIMotor] lecture position échouée : {exc}")
             self._last_poll_time = __import__("time").time()
             sleep(self._poll_interval)
@@ -103,7 +118,8 @@ class INDIMotor(Motor):
         Returns
         -------
         dict
-            Keys: address, device, poll_interval, last_poll_time, last_poll_ok, last_azel
+            Keys: address, device, poll_interval, last_poll_time, last_poll_ok,
+                  last_azel, last_error
         """
         return {
             "address": self._address,
@@ -112,6 +128,7 @@ class INDIMotor(Motor):
             "last_poll_time": self._last_poll_time,
             "last_poll_ok": self._last_poll_ok,
             "last_azel": (self._az, self._el),
+            "last_error": self._last_error,
         }
 
     @staticmethod

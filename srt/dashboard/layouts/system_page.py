@@ -191,15 +191,17 @@ def register_callbacks(app, config, status_thread):
         conn_label = "Connecté" if s["last_poll_ok"] else "Erreur de lecture"
         age_str = f"{age:.1f} s" if age is not None else "—"
         az, el = s["last_azel"]
-        text = (
-            f"**Serveur** : `{s['address']}`  \n"
-            f"**Device** : `{s['device']}`  \n"
-            f"**Intervalle polling** : {s['poll_interval']} s  \n"
-            f"**Statut** : {conn_label}  \n"
-            f"**Dernière lecture** : il y a {age_str}  \n"
-            f"**Position lue (Az, El)** : {az:.2f}°, {el:.2f}°"
-        )
-        return text, visible
+        lines = [
+            f"**Serveur** : `{s['address']}`  ",
+            f"**Device** : `{s['device']}`  ",
+            f"**Intervalle polling** : {s['poll_interval']} s  ",
+            f"**Statut** : {conn_label}  ",
+            f"**Dernière lecture** : il y a {age_str}  ",
+            f"**Position lue (Az, El)** : {az:.2f}°, {el:.2f}°",
+        ]
+        if not s["last_poll_ok"] and s.get("last_error"):
+            lines.append(f"  \n⚠️ `{s['last_error']}`")
+        return "\n".join(lines), visible
 
     @app.callback(
         Output("message-logs", "children"),
