@@ -83,7 +83,7 @@ class Motor(ABC):
         -------
         None
         """
-        if self.serial is not None and self.serial.is_open:
+        if getattr(self, "serial", None) is not None and self.serial.is_open:
             self.serial.close()
 
 
