@@ -187,6 +187,20 @@ class INDIMotor(Motor):
             self._last_poll_time = __import__("time").time()
             sleep(self._poll_interval)
 
+    def _get_coord_state(self):
+        """Return the current INDI state of the coordinate property.
+
+        Returns one of "Idle", "Ok", "Busy", "Alert", or "Unknown".
+        Uses _get_vector (non-blocking) so it never hangs.
+        """
+        try:
+            vec = self._client._get_vector(self._device, self._az_prop)
+            if vec is None:
+                return "Unknown"
+            return vec.get_light()._value
+        except Exception:
+            return "Unknown"
+
     def get_indi_status(self):
         """Return a dict with INDI connection diagnostics for the dashboard.
 
@@ -194,7 +208,7 @@ class INDIMotor(Motor):
         -------
         dict
             Keys: address, device, poll_interval, last_poll_time, last_poll_ok,
-                  last_azel, last_error
+                  coord_state, last_raw, last_azel, last_error
         """
         return {
             "address": self._address,
@@ -203,6 +217,7 @@ class INDIMotor(Motor):
             "poll_interval": self._poll_interval,
             "last_poll_time": self._last_poll_time,
             "last_poll_ok": self._last_poll_ok,
+            "coord_state": self._get_coord_state(),
             "last_raw": (self._raw_val_a, self._raw_val_b),
             "last_azel": (self._az, self._el),
             "last_error": self._last_error,

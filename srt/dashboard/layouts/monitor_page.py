@@ -902,12 +902,27 @@ def register_callbacks(
                 return "", base_style
             az_act, el_act = actual
             az_tgt, el_tgt = target
-            # Use daemon flag: True while the pointing loop is actively running
-            is_pointing = status.get("is_pointing", False)
-            if not is_pointing:
+
+            indi = status.get("indi_status")
+            coord_state = indi.get("coord_state", "Unknown") if indi else None
+            tracking_object = status.get("tracking_object")
+
+            if coord_state == "Busy":
+                txt = (f"⟳ Az {az_act:.1f}°→{az_tgt:.1f}°  "
+                       f"El {el_act:.1f}°→{el_tgt:.1f}°")
+                return txt, {**base_style, "color": "#ffa040"}
+            elif coord_state == "Ok" and tracking_object:
+                txt = f"⟳ {tracking_object}  Az {az_tgt:.1f}°  El {el_tgt:.1f}°"
+                return txt, {**base_style, "color": "#87ceeb"}
+            elif coord_state == "Ok":
                 txt = f"✓ Sur cible  Az {az_tgt:.1f}°  El {el_tgt:.1f}°"
                 return txt, {**base_style, "color": "#90ee90"}
             else:
+                # Fallback pour moteurs non-INDI
+                is_pointing = status.get("is_pointing", False)
+                if not is_pointing:
+                    txt = f"✓ Sur cible  Az {az_tgt:.1f}°  El {el_tgt:.1f}°"
+                    return txt, {**base_style, "color": "#90ee90"}
                 txt = (f"⟳ Az {az_act:.1f}°→{az_tgt:.1f}°  "
                        f"El {el_act:.1f}°→{el_tgt:.1f}°")
                 return txt, {**base_style, "color": "#ffa040"}
@@ -1099,7 +1114,14 @@ def register_callbacks(
         if status is not None:
             actual = status["motor_azel"]
             target = status.get("motor_cmd_azel")
-            on_target = not status.get("is_pointing", False)
+            indi = status.get("indi_status")
+            coord_state = indi.get("coord_state", "Unknown") if indi else None
+            if coord_state in ("Ok", "Idle"):
+                on_target = True
+            elif coord_state == "Busy":
+                on_target = False
+            else:
+                on_target = not status.get("is_pointing", False)
             return generate_az_el_graph(
                 status["az_limits"],
                 status["el_limits"],

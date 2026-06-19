@@ -707,6 +707,7 @@ class SmallRadioTelescopeDaemon:
                 "n_point_data": self.n_point_data,
                 "beam_switch_data": self.beam_switch_data,
                 "is_pointing": self.is_pointing,
+                "tracking_object": self.ephemeris_cmd_location,
                 "time": time(),
             }
             indi_status = self.rotor.get_indi_status()
