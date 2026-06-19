@@ -74,6 +74,9 @@ class INDIMotor(Motor):
         # Last known position — initialised to lower limits
         self._az = az_limits[0]
         self._el = el_limits[0]
+        self._address = port
+        self._last_poll_time = None
+        self._last_poll_ok = False
 
         self._poll_thread = Thread(target=self._poll_loop, daemon=True, name="INDIMotor-poll")
         self._poll_thread.start()
@@ -87,9 +90,29 @@ class INDIMotor(Motor):
                 el = self._client.get_float(self._device, self._el_prop, self._el_elem)
                 self._az = az
                 self._el = el
+                self._last_poll_ok = True
             except Exception as exc:
+                self._last_poll_ok = False
                 print(f"[INDIMotor] lecture position échouée : {exc}")
+            self._last_poll_time = __import__("time").time()
             sleep(self._poll_interval)
+
+    def get_indi_status(self):
+        """Return a dict with INDI connection diagnostics for the dashboard.
+
+        Returns
+        -------
+        dict
+            Keys: address, device, poll_interval, last_poll_time, last_poll_ok, last_azel
+        """
+        return {
+            "address": self._address,
+            "device": self._device,
+            "poll_interval": self._poll_interval,
+            "last_poll_time": self._last_poll_time,
+            "last_poll_ok": self._last_poll_ok,
+            "last_azel": (self._az, self._el),
+        }
 
     @staticmethod
     def _parse_address(address):

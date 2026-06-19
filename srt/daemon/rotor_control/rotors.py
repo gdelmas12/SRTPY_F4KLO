@@ -112,3 +112,9 @@ class Rotor:
         return angle_within_range(az, self.az_limits) and angle_within_range(
             el, self.el_limits
         )
+
+    def get_indi_status(self):
+        """Return INDI diagnostics if the motor is an INDIMotor, else None."""
+        if hasattr(self.motor, "get_indi_status"):
+            return self.motor.get_indi_status()
+        return None

@@ -19,6 +19,7 @@ from dash.dependencies import Input, Output, State
 from urllib.parse import quote as urlquote
 from datetime import datetime
 from pathlib import Path
+from time import time
 
 
 def generate_layout():
@@ -101,6 +102,23 @@ def generate_layout():
                     html.Div(
                         [
                             html.H4(
+                                "INDI Motor",
+                                style={"text-align": "center"},
+                            ),
+                            dcc.Markdown(id="indi-status-display"),
+                        ],
+                        className="pretty_container twelve columns",
+                        id="indi-status-panel",
+                    ),
+                ],
+                className="flex-display",
+                style={"justify-content": "center", "margin": "5px"},
+            ),
+            html.Div(
+                [
+                    html.Div(
+                        [
+                            html.H4(
                                 "Message Logs",
                                 style={"text-align": "center"},
                             ),
@@ -156,6 +174,32 @@ def register_callbacks(app, config, status_thread):
          - Phone Number: {status["phone_number"]}
         """
         return status_string
+
+    @app.callback(
+        [Output("indi-status-display", "children"),
+         Output("indi-status-panel", "style")],
+        [Input("interval-component", "n_intervals")],
+    )
+    def update_indi_status(n):
+        status = status_thread.get_status()
+        hidden = {"display": "none"}
+        visible = {"justify-content": "center", "margin": "5px"}
+        if status is None or "indi_status" not in status:
+            return "", hidden
+        s = status["indi_status"]
+        age = time() - s["last_poll_time"] if s["last_poll_time"] is not None else None
+        conn_label = "Connecté" if s["last_poll_ok"] else "Erreur de lecture"
+        age_str = f"{age:.1f} s" if age is not None else "—"
+        az, el = s["last_azel"]
+        text = (
+            f"**Serveur** : `{s['address']}`  \n"
+            f"**Device** : `{s['device']}`  \n"
+            f"**Intervalle polling** : {s['poll_interval']} s  \n"
+            f"**Statut** : {conn_label}  \n"
+            f"**Dernière lecture** : il y a {age_str}  \n"
+            f"**Position lue (Az, El)** : {az:.2f}°, {el:.2f}°"
+        )
+        return text, visible
 
     @app.callback(
         Output("message-logs", "children"),

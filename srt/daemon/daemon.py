@@ -705,6 +705,9 @@ class SmallRadioTelescopeDaemon:
                 "beam_switch_data": self.beam_switch_data,
                 "time": time(),
             }
+            indi_status = self.rotor.get_indi_status()
+            if indi_status is not None:
+                status["indi_status"] = indi_status
             status_socket.send_json(status)
             sleep(0.5)
 
