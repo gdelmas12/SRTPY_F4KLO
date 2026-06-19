@@ -9,7 +9,12 @@ try:
 except ImportError:
     HAS_INDICLIENT = False
 
+from threading import Thread
+from time import sleep
+
 from .motors import Motor
+
+_DEFAULT_POLL_INTERVAL = 1.0
 
 
 class INDIMotor(Motor):
@@ -18,6 +23,11 @@ class INDIMotor(Motor):
     The INDI server address is encoded in `port` as "host:port".
     All INDI-specific parameters (device name, property names) come from
     the indi_config dict loaded from indi_config.yaml.
+
+    Position is read from the INDI server at a configurable interval
+    (``poll_interval`` in indi_config.yaml, default 1 s) by a background
+    thread.  ``status()`` returns the cached value immediately without
+    any network call.
 
     See Also
     --------
@@ -40,6 +50,8 @@ class INDIMotor(Motor):
             Tuple of lower and upper elevation limits.
         indi_config : dict
             INDI-specific configuration loaded from indi_config.yaml.
+            Optional key ``poll_interval`` (float, seconds) controls how
+            often the position is fetched from the INDI server.
         """
         if not HAS_INDICLIENT:
             raise ImportError(
@@ -55,9 +67,29 @@ class INDIMotor(Motor):
         self._az_elem = indi_config["az_element"]
         self._el_prop = indi_config["el_property"]
         self._el_elem = indi_config["el_element"]
+        self._poll_interval = float(
+            indi_config.get("poll_interval", _DEFAULT_POLL_INTERVAL)
+        )
+
         # Last known position — initialised to lower limits
         self._az = az_limits[0]
         self._el = el_limits[0]
+
+        self._poll_thread = Thread(target=self._poll_loop, daemon=True, name="INDIMotor-poll")
+        self._poll_thread.start()
+        print(f"[INDIMotor] polling démarré (intervalle={self._poll_interval}s)")
+
+    def _poll_loop(self):
+        """Background thread: reads position from INDI at regular intervals."""
+        while True:
+            try:
+                az = self._client.get_float(self._device, self._az_prop, self._az_elem)
+                el = self._client.get_float(self._device, self._el_prop, self._el_elem)
+                self._az = az
+                self._el = el
+            except Exception as exc:
+                print(f"[INDIMotor] lecture position échouée : {exc}")
+            sleep(self._poll_interval)
 
     @staticmethod
     def _parse_address(address):
@@ -77,34 +109,24 @@ class INDIMotor(Motor):
         el : float
             Target elevation in degrees.
         """
+        print(f"[INDIMotor] point({az:.2f}, {el:.2f}) → {self._device} "
+              f"az={self._az_prop}/{self._az_elem} el={self._el_prop}/{self._el_elem}")
         self._client.set_and_send_float(
             self._device, self._az_prop, self._az_elem, az
         )
         self._client.set_and_send_float(
             self._device, self._el_prop, self._el_elem, el
         )
+        print(f"[INDIMotor] commandes envoyées (az={az:.2f}°, el={el:.2f}°)")
         self._az = az
         self._el = el
 
     def status(self):
-        """Read the current azimuth/elevation from the INDI device.
-
-        Falls back to the last commanded position if the read fails.
+        """Return the last position read by the polling thread.
 
         Returns
         -------
         (float, float)
             Current azimuth and elevation in degrees.
         """
-        try:
-            az = self._client.get_float(
-                self._device, self._az_prop, self._az_elem
-            )
-            el = self._client.get_float(
-                self._device, self._el_prop, self._el_elem
-            )
-            self._az = az
-            self._el = el
-        except Exception as exc:
-            print(f"[INDIMotor] status read failed, using last position: {exc}")
         return self._az, self._el
