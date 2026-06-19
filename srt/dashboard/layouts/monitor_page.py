@@ -840,6 +840,10 @@ def generate_layout(software, config_dir=None):
                 generate_navbar(drop_down_buttons_srt),
                 dbc.Alert("Recording", color="danger",
                           id="recording-alert", is_open=False),
+                dbc.Alert("", color="success",
+                          id="on-target-alert", is_open=False,
+                          style={"text-align": "center", "font-weight": "bold",
+                                 "font-size": "1.1em", "margin": "4px 10px"}),
                 generate_first_row(),
                 generate_srt_azel(),
                 generate_srt_second_row(),
@@ -882,6 +886,34 @@ def register_callbacks(
         vsrt = True
     else:
         vsrt = False
+
+    @app.callback(
+        [Output("on-target-alert", "children"),
+         Output("on-target-alert", "color"),
+         Output("on-target-alert", "is_open")],
+        [Input("interval-component", "n_intervals")],
+    )
+    def update_on_target_alert(n):
+        if vsrt:
+            return "", "success", False
+        status = status_thread.get_status()
+        if status is None:
+            return "", "success", False
+        actual = status.get("motor_azel")
+        target = status.get("motor_cmd_azel")
+        if actual is None or target is None:
+            return "", "success", False
+        az_act, el_act = actual
+        az_tgt, el_tgt = target
+        on_target = (abs(az_act - az_tgt) < 0.5) and (abs(el_act - el_tgt) < 0.5)
+        if on_target:
+            msg = f"Sur cible ✓  Az {az_tgt:.1f}°  El {el_tgt:.1f}°"
+            return msg, "success", True
+        else:
+            msg = (f"Pointage en cours…  "
+                   f"cible Az {az_tgt:.1f}° El {el_tgt:.1f}°  —  "
+                   f"actuel Az {az_act:.1f}° El {el_act:.1f}°")
+            return msg, "warning", True
 
     @app.callback(
         Output("cal-spectrum-histogram", "figure"),
