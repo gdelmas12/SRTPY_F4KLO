@@ -133,26 +133,32 @@ def test_indiclient(cfg, host, port, n_reads=5, interval=1.0):
         print("  indiclient non installé — étape ignorée.")
         return
 
-    address = f"{host}:{port}"
     client = IndiClient(host, port)
     time.sleep(1.0)  # laisser le client recevoir les propriétés initiales
 
-    device  = cfg["device"]
-    az_prop = cfg["az_property"]
-    az_elem = cfg["az_element"]
-    el_prop = cfg["el_property"]
-    el_elem = cfg["el_element"]
+    device      = cfg["device"]
+    az_prop     = cfg["az_property"]
+    az_elem     = cfg["az_element"]
+    el_prop     = cfg["el_property"]
+    el_elem     = cfg["el_element"]
+    coord_sys   = cfg.get("coordinate_system", "horizontal").lower()
 
-    print(f"  Lecture de {n_reads} valeurs (intervalle {interval}s) :")
+    if coord_sys == "equatorial":
+        label_a, label_b = "RA (h)", "Dec (°)"
+    else:
+        label_a, label_b = "Az (°)", "El (°)"
+
+    print(f"  Système de coordonnées : {coord_sys!r}")
+    print(f"  Lecture de {n_reads} valeurs brutes (intervalle {interval}s) :")
     for i in range(n_reads):
-        az = client.get_float(device, az_prop, az_elem)
-        el = client.get_float(device, el_prop, el_elem)
+        val_a = client.get_float(device, az_prop, az_elem)
+        val_b = client.get_float(device, el_prop, el_elem)
         ts = time.strftime("%H:%M:%S")
-        if az is None or el is None:
+        if val_a is None or val_b is None:
             print(f"  [{ts}] #{i+1} → get_float a retourné None "
                   "(propriété inconnue ou timeout)")
         else:
-            print(f"  [{ts}] #{i+1} → Az={az:.4f}  El={el:.4f}")
+            print(f"  [{ts}] #{i+1} → {label_a}={val_a:.4f}  {label_b}={val_b:.4f}")
         time.sleep(interval)
 
 

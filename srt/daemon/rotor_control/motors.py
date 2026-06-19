@@ -3,8 +3,6 @@
 Module for Controlling Different Motor Types over Serial
 
 """
-import serial
-
 from abc import ABC, abstractmethod
 from time import sleep
 from math import cos, acos, pi, sqrt, floor
@@ -177,6 +175,7 @@ class Rot2Motor(Motor):
         test_pulses_per_degree : bool
             Whether to Run A Call to Ask the Motor What its True Pulses per Degree Is (By Calling status)
         """
+        import serial
         Motor.__init__(self, port, baudrate, az_limits, el_limits)
         self.serial = serial.Serial(
             port=self.port,
@@ -349,6 +348,7 @@ class H180Motor(Motor):  # TODO: Test!
         counts_per_step : int
             Maximum number of counts to move per call to function
         """
+        import serial
         Motor.__init__(self, port, az_limits, el_limits)
         self.serial = serial.Serial(
             port=port,
@@ -533,6 +533,7 @@ class PushRodMotor(Motor):  # TODO: Test!
         el_limits : (float, float)
             Tuple of Lower and Upper Elevation Limits
         """
+        import serial
         Motor.__init__(self, port, baudrate, az_limits, el_limits)
         self.serial = serial.Serial(
             port=port,
