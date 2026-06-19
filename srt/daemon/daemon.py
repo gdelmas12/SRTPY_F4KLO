@@ -143,6 +143,7 @@ class SmallRadioTelescopeDaemon:
         self.rotor_cmd_location = tuple(
             map(add, self.rotor_destination, self.rotor_offsets)
         )
+        self.is_pointing = False  # True while antenna is slewing to a target
 
         # Create Radio Processing Task (Wrapper for GNU Radio Script)
         self.radio_process_task = RadioProcessTask(
@@ -615,6 +616,7 @@ class SmallRadioTelescopeDaemon:
                 if not azel_within_range(
                     self.rotor_location, current_rotor_cmd_location
                 ):
+                    self.is_pointing = True
                     self.rotor.set_azimuth_elevation(
                         *current_rotor_cmd_location)
                     sleep(1)
@@ -640,6 +642,7 @@ class SmallRadioTelescopeDaemon:
                             self.radio_queue.put(("glat", g_lat))
                             self.radio_queue.put(("glon", g_lon))
                         sleep(0.5)
+                    self.is_pointing = False
                 else:
                     past_rotor_location = self.rotor_location
                     self.rotor_location = self.rotor.get_azimuth_elevation()
@@ -703,6 +706,7 @@ class SmallRadioTelescopeDaemon:
                 "cal_power": self.cal_power,
                 "n_point_data": self.n_point_data,
                 "beam_switch_data": self.beam_switch_data,
+                "is_pointing": self.is_pointing,
                 "time": time(),
             }
             indi_status = self.rotor.get_indi_status()

@@ -902,8 +902,9 @@ def register_callbacks(
                 return "", base_style
             az_act, el_act = actual
             az_tgt, el_tgt = target
-            on_target = (abs(az_act - az_tgt) < 0.5) and (abs(el_act - el_tgt) < 0.5)
-            if on_target:
+            # Use daemon flag: True while the pointing loop is actively running
+            is_pointing = status.get("is_pointing", False)
+            if not is_pointing:
                 txt = f"✓ Sur cible  Az {az_tgt:.1f}°  El {el_tgt:.1f}°"
                 return txt, {**base_style, "color": "#90ee90"}
             else:
@@ -1098,10 +1099,7 @@ def register_callbacks(
         if status is not None:
             actual = status["motor_azel"]
             target = status.get("motor_cmd_azel")
-            on_target = False
-            if target is not None:
-                on_target = (abs(actual[0] - target[0]) < 0.5 and
-                             abs(actual[1] - target[1]) < 0.5)
+            on_target = not status.get("is_pointing", False)
             return generate_az_el_graph(
                 status["az_limits"],
                 status["el_limits"],
