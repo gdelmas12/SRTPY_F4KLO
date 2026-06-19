@@ -911,10 +911,10 @@ def register_callbacks(
                 txt = (f"⟳ Az {az_act:.1f}°→{az_tgt:.1f}°  "
                        f"El {el_act:.1f}°→{el_tgt:.1f}°")
                 return txt, {**base_style, "color": "#ffa040"}
-            elif coord_state == "Ok" and tracking_object:
+            elif coord_state in ("Ok", "Idle") and tracking_object:
                 txt = f"⟳ {tracking_object}  Az {az_tgt:.1f}°  El {el_tgt:.1f}°"
                 return txt, {**base_style, "color": "#87ceeb"}
-            elif coord_state == "Ok":
+            elif coord_state in ("Ok", "Idle"):
                 txt = f"✓ Sur cible  Az {az_tgt:.1f}°  El {el_tgt:.1f}°"
                 return txt, {**base_style, "color": "#90ee90"}
             else:
