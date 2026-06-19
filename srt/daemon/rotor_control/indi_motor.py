@@ -90,6 +90,8 @@ class INDIMotor(Motor):
 
         self._az = az_limits[0]
         self._el = el_limits[0]
+        self._raw_val_a = None  # valeur brute INDI (RA en h ou Az en °)
+        self._raw_val_b = None  # valeur brute INDI (Dec en ° ou El en °)
         self._address = port
         self._last_poll_time = None
         self._last_poll_ok = False
@@ -108,6 +110,8 @@ class INDIMotor(Motor):
         val_a = self._client.get_float(self._device, self._az_prop, self._az_elem)
         val_b = self._client.get_float(self._device, self._el_prop, self._el_elem)
         if val_a is not None and val_b is not None:
+            self._raw_val_a = float(val_a)
+            self._raw_val_b = float(val_b)
             if self._coordinate_system == "equatorial":
                 self._az, self._el = self._equatorial_to_altaz(float(val_a), float(val_b))
             else:
@@ -166,6 +170,8 @@ class INDIMotor(Motor):
                     )
                     print(f"[INDIMotor] {self._last_error}")
                 else:
+                    self._raw_val_a = float(val_a)
+                    self._raw_val_b = float(val_b)
                     if self._coordinate_system == "equatorial":
                         az, el = self._equatorial_to_altaz(float(val_a), float(val_b))
                     else:
@@ -197,6 +203,7 @@ class INDIMotor(Motor):
             "poll_interval": self._poll_interval,
             "last_poll_time": self._last_poll_time,
             "last_poll_ok": self._last_poll_ok,
+            "last_raw": (self._raw_val_a, self._raw_val_b),
             "last_azel": (self._az, self._el),
             "last_error": self._last_error,
         }

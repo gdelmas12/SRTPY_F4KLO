@@ -191,6 +191,7 @@ def register_callbacks(app, config, status_thread):
         conn_label = "Connecté" if s["last_poll_ok"] else "Erreur de lecture"
         age_str = f"{age:.1f} s" if age is not None else "—"
         az, el = s["last_azel"]
+        raw_a, raw_b = s.get("last_raw", (None, None))
         coord_sys = s.get("coordinate_system", "horizontal")
         lines = [
             f"**Serveur** : `{s['address']}`  ",
@@ -199,8 +200,16 @@ def register_callbacks(app, config, status_thread):
             f"**Intervalle polling** : {s['poll_interval']} s  ",
             f"**Statut** : {conn_label}  ",
             f"**Dernière lecture** : il y a {age_str}  ",
-            f"**Position (Az, El)** : {az:.2f}°, {el:.2f}°",
         ]
+        if coord_sys == "equatorial" and raw_a is not None and raw_b is not None:
+            lines += [
+                f"**Valeurs brutes INDI** : RA = {raw_a:.4f} h  Dec = {raw_b:.4f}°  ",
+                f"**Position convertie (Az, El)** : {az:.2f}°, {el:.2f}°",
+            ]
+        else:
+            if raw_a is not None and raw_b is not None:
+                lines.append(f"**Valeurs brutes INDI (Az, El)** : {raw_a:.2f}°, {raw_b:.2f}°  ")
+            lines.append(f"**Position (Az, El)** : {az:.2f}°, {el:.2f}°")
         if not s["last_poll_ok"] and s.get("last_error"):
             lines.append(f"  \n⚠️ `{s['last_error']}`")
         return "\n".join(lines), visible
