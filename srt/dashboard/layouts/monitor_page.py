@@ -837,13 +837,10 @@ def generate_layout(software, config_dir=None):
     else:
         layout = html.Div(
             [
-                generate_navbar(drop_down_buttons_srt),
+                generate_navbar(drop_down_buttons_srt,
+                                pointing_status_id="nav-pointing-status"),
                 dbc.Alert("Recording", color="danger",
                           id="recording-alert", is_open=False),
-                dbc.Alert("", color="success",
-                          id="on-target-alert", is_open=False,
-                          style={"text-align": "center", "font-weight": "bold",
-                                 "font-size": "1.1em", "margin": "4px 10px"}),
                 generate_first_row(),
                 generate_srt_azel(),
                 generate_srt_second_row(),
@@ -887,33 +884,32 @@ def register_callbacks(
     else:
         vsrt = False
 
-    @app.callback(
-        [Output("on-target-alert", "children"),
-         Output("on-target-alert", "color"),
-         Output("on-target-alert", "is_open")],
-        [Input("interval-component", "n_intervals")],
-    )
-    def update_on_target_alert(n):
-        if vsrt:
-            return "", "success", False
-        status = status_thread.get_status()
-        if status is None:
-            return "", "success", False
-        actual = status.get("motor_azel")
-        target = status.get("motor_cmd_azel")
-        if actual is None or target is None:
-            return "", "success", False
-        az_act, el_act = actual
-        az_tgt, el_tgt = target
-        on_target = (abs(az_act - az_tgt) < 0.5) and (abs(el_act - el_tgt) < 0.5)
-        if on_target:
-            msg = f"Sur cible ✓  Az {az_tgt:.1f}°  El {el_tgt:.1f}°"
-            return msg, "success", True
-        else:
-            msg = (f"Pointage en cours…  "
-                   f"cible Az {az_tgt:.1f}° El {el_tgt:.1f}°  —  "
-                   f"actuel Az {az_act:.1f}° El {el_act:.1f}°")
-            return msg, "warning", True
+    if not vsrt:
+        @app.callback(
+            [Output("nav-pointing-status", "children"),
+             Output("nav-pointing-status", "style")],
+            [Input("interval-component", "n_intervals")],
+        )
+        def update_nav_pointing_status(n):
+            base_style = {"margin-left": "18px", "font-size": "0.82em",
+                          "font-weight": "normal"}
+            status = status_thread.get_status()
+            if status is None:
+                return "", base_style
+            actual = status.get("motor_azel")
+            target = status.get("motor_cmd_azel")
+            if actual is None or target is None:
+                return "", base_style
+            az_act, el_act = actual
+            az_tgt, el_tgt = target
+            on_target = (abs(az_act - az_tgt) < 0.5) and (abs(el_act - el_tgt) < 0.5)
+            if on_target:
+                txt = f"✓ Sur cible  Az {az_tgt:.1f}°  El {el_tgt:.1f}°"
+                return txt, {**base_style, "color": "#90ee90"}
+            else:
+                txt = (f"⟳ Az {az_act:.1f}°→{az_tgt:.1f}°  "
+                       f"El {el_act:.1f}°→{el_tgt:.1f}°")
+                return txt, {**base_style, "color": "#ffa040"}
 
     @app.callback(
         Output("cal-spectrum-histogram", "figure"),
@@ -1100,15 +1096,23 @@ def register_callbacks(
     def update_az_el_graph(n):
         status = status_thread.get_status()
         if status is not None:
+            actual = status["motor_azel"]
+            target = status.get("motor_cmd_azel")
+            on_target = False
+            if target is not None:
+                on_target = (abs(actual[0] - target[0]) < 0.5 and
+                             abs(actual[1] - target[1]) < 0.5)
             return generate_az_el_graph(
                 status["az_limits"],
                 status["el_limits"],
                 status["object_locs"],
-                status["motor_azel"],
+                actual,
                 status["stow_loc"],
                 status["cal_loc"],
                 status["horizon_points"],
                 status["beam_width"],
+                cmd_location=target,
+                on_target=on_target,
             )
         return ""
 

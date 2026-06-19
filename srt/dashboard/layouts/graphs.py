@@ -19,7 +19,9 @@ def generate_az_el_graph(
     stow_position,
     cal_position,
     horizon_points,
-    beam_width
+    beam_width,
+    cmd_location=None,
+    on_target=False,
 ):
     """Generates Figure for Displaying AzEl Locations
 
@@ -212,12 +214,40 @@ def generate_az_el_graph(
             ),
         )
 
+    if cmd_location is not None:
+        az_cmd, el_cmd = cmd_location
+        target_color = "rgba(0,160,0,.9)" if on_target else "rgba(200,80,0,.9)"
+        target_symbol = "star" if on_target else "x"
+        fig.add_trace(
+            go.Scatter(
+                x=[az_cmd],
+                y=[el_cmd],
+                text=["Cible"],
+                name="Cible",
+                mode="markers+text",
+                textposition="top center",
+                marker=dict(color=target_color, symbol=target_symbol, size=14),
+            )
+        )
+
+    if on_target:
+        title_text = f"Sur cible ✓  Az {current_location[0]:.1f}°  El {current_location[1]:.1f}°"
+        title_color = "green"
+    elif cmd_location is not None:
+        az_cmd, el_cmd = cmd_location
+        title_text = (f"Pointage…  cible Az {az_cmd:.1f}°  El {el_cmd:.1f}°  |  "
+                      f"actuel Az {current_location[0]:.1f}°  El {current_location[1]:.1f}°")
+        title_color = "darkorange"
+    else:
+        title_text = ""
+        title_color = "black"
+
     # Set axes ranges
     fig.update_layout(
         title={
-            # "text": "Click to Track an Object",
+            "text": f"<b><span style='color:{title_color}'>{title_text}</span></b>",
             "y": 0.97,
-            "x": 0.25,
+            "x": 0.5,
             "xanchor": "center",
             "yanchor": "top",
         },
