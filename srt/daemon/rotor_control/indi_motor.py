@@ -88,7 +88,6 @@ class INDIMotor(Motor):
         else:
             self._location = None
 
-        # Last known position — initialised to lower limits
         self._az = az_limits[0]
         self._el = el_limits[0]
         self._address = port
@@ -96,9 +95,30 @@ class INDIMotor(Motor):
         self._last_poll_ok = False
         self._last_error = ""
 
+        self._init_position()
+
         self._poll_thread = Thread(target=self._poll_loop, daemon=True, name="INDIMotor-poll")
         self._poll_thread.start()
         print(f"[INDIMotor] polling démarré (intervalle={self._poll_interval}s)")
+
+    def _init_position(self):
+        """Read initial position from INDI server at startup (blocking)."""
+        print("[INDIMotor] lecture de la position initiale…")
+        sleep(1.0)  # let indiclient receive initial property definitions
+        val_a = self._client.get_float(self._device, self._az_prop, self._az_elem)
+        val_b = self._client.get_float(self._device, self._el_prop, self._el_elem)
+        if val_a is not None and val_b is not None:
+            if self._coordinate_system == "equatorial":
+                self._az, self._el = self._equatorial_to_altaz(float(val_a), float(val_b))
+            else:
+                self._az, self._el = float(val_a), float(val_b)
+            self._last_poll_ok = True
+            import time as _t
+            self._last_poll_time = _t.time()
+            print(f"[INDIMotor] position initiale : Az={self._az:.2f}°  El={self._el:.2f}°")
+        else:
+            print(f"[INDIMotor] position initiale indisponible — "
+                  f"valeur par défaut Az={self._az}°  El={self._el}°")
 
     def _equatorial_to_altaz(self, ra_hours, dec_deg):
         """Convert RA/Dec (epoch-of-date, hours/degrees) to Az/El (degrees).
