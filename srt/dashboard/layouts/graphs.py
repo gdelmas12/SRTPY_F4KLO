@@ -245,20 +245,22 @@ def generate_az_el_graph(
     # Set axes ranges
     fig.update_layout(
         title=None,
-        margin=dict(l=20, r=20, b=50, t=20, pad=4),
+        margin=dict(l=20, r=20, b=50, t=40, pad=4),
         xaxis_title="Azimuth",
         yaxis_title="Elevation",
         legend=dict(orientation="h", yanchor="top", y=-0.12,
                     xanchor="center", x=0.5),
+        uirevision="preserve",
     )
     if status_text:
         fig.add_annotation(
             text=f"<b>{status_text}</b>",
             xref="paper", yref="paper",
-            x=0.5, y=-0.22,
+            x=0.5, y=1.02,
             showarrow=False,
             font=dict(size=12, color=status_color),
             xanchor="center",
+            yanchor="bottom",
         )
     fig.update_xaxes(range=[az_lower_display_lim, az_upper_display_lim])
     fig.update_yaxes(range=[el_lower_display_lim, el_upper_display_lim])
