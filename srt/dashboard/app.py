@@ -144,6 +144,7 @@ def generate_app(config_dir, config_dict):
             content,
             dcc.Interval(id="interval-component",
                          interval=refresh_time, n_intervals=0),
+            dcc.Interval(id="fast-interval", interval=300, n_intervals=0),
             html.Div(id="output-clientside"),
         ],
         id="mainContainer",

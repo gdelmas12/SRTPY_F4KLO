@@ -713,8 +713,9 @@ class SmallRadioTelescopeDaemon:
             indi_status = self.rotor.get_indi_status()
             if indi_status is not None:
                 status["indi_status"] = indi_status
+                status["motor_azel"] = list(indi_status["last_azel"])
             status_socket.send_json(status)
-            sleep(0.5)
+            sleep(0.2)
 
     def update_radio_settings(self):
         """Coordinates Sending XMLRPC Commands to the GNU Radio Script

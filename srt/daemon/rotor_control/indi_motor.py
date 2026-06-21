@@ -18,7 +18,7 @@ import astropy.units as u
 
 from .motors import Motor
 
-_DEFAULT_POLL_INTERVAL = 1.0
+_DEFAULT_POLL_INTERVAL = 0.3
 
 
 class INDIMotor(Motor):

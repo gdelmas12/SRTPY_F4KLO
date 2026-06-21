@@ -888,7 +888,7 @@ def register_callbacks(
         @app.callback(
             [Output("nav-pointing-status", "children"),
              Output("nav-pointing-status", "style")],
-            [Input("interval-component", "n_intervals")],
+            [Input("fast-interval", "n_intervals")],
         )
         def update_nav_pointing_status(n):
             base_style = {"margin-left": "18px", "font-size": "0.82em",
@@ -1107,7 +1107,7 @@ def register_callbacks(
 
     @app.callback(
         Output("az-el-graph",
-               "figure"), [Input("interval-component", "n_intervals")]
+               "figure"), [Input("fast-interval", "n_intervals")]
     )
     def update_az_el_graph(n):
         status = status_thread.get_status()
@@ -1138,7 +1138,7 @@ def register_callbacks(
 
     @app.callback(
         Output("zoom-graph",
-               "figure"), [Input("interval-component", "n_intervals")]
+               "figure"), [Input("fast-interval", "n_intervals")]
     )
     def update_zoom_graph(n):
         status = status_thread.get_status()
