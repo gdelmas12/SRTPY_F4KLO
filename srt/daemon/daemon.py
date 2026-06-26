@@ -678,7 +678,10 @@ class SmallRadioTelescopeDaemon:
         context = zmq.Context()
         status_port = 5555
         status_socket = context.socket(zmq.PUB)
-        status_socket.bind("tcp://*:%s" % status_port)
+        # Bind sur la loopback uniquement : le dashboard tourne sur la même
+        # machine (même srt_runner) et se connecte en localhost. Lier sur "*"
+        # exposerait le statut à tout le réseau sans authentification.
+        status_socket.bind("tcp://127.0.0.1:%s" % status_port)
         while True:
             status = {
                 "beam_width": self.beamwidth,
@@ -745,7 +748,11 @@ class SmallRadioTelescopeDaemon:
         context = zmq.Context()
         command_port = 5556
         command_socket = context.socket(zmq.PULL)
-        command_socket.bind("tcp://*:%s" % command_port)
+        # Bind sur la loopback uniquement (cf. status_socket) : sans cela,
+        # n'importe qui sur le réseau pourrait envoyer des commandes brutes au
+        # daemon (stow, azel, quit…) et piloter l'antenne sans passer par le
+        # dashboard ni aucune authentification.
+        command_socket.bind("tcp://127.0.0.1:%s" % command_port)
         while True:
             cmd = command_socket.recv_string()
             self.command_queue.put(cmd)
