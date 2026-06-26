@@ -21,6 +21,8 @@ from flask import (
 from flask_login import login_user, logout_user, login_required, current_user
 
 from .models import User
+from .limiter import limiter
+from .csrf import generate_csrf, require_csrf
 
 # Clés de rangement dans server.config (définies ici pour éviter un import
 # circulaire avec manager.py, qui importe ce module).
@@ -52,6 +54,7 @@ _LOGIN_TEMPLATE = """
       {% endif %}
     {% endwith %}
     <form method="post" action="{{ url_for('auth.login', next=next_url) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-group">
         <label for="login">Identifiant</label>
         <input type="text" class="form-control" id="login" name="login"
@@ -82,6 +85,7 @@ def _is_safe_next(target):
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
+@limiter.limit("5 per minute; 30 per hour", methods=["POST"])
 def login():
     store = current_app.config.get(STORE_KEY)
     next_url = request.args.get("next", "")
@@ -90,6 +94,7 @@ def login():
         return redirect(next_url if _is_safe_next(next_url) else "/")
 
     if request.method == "POST":
+        require_csrf()
         login_name = (request.form.get("login") or "").strip()
         password = request.form.get("password") or ""
         user_row = store.verify(login_name, password) if store else None
@@ -100,13 +105,15 @@ def login():
                                  request.remote_addr)
             flash("Identifiant ou mot de passe incorrect.")
             return render_template_string(
-                _LOGIN_TEMPLATE, next_url=next_url
+                _LOGIN_TEMPLATE, next_url=next_url, csrf_token=generate_csrf()
             ), 401
         login_user(User.from_row(user_row))
         store.log(login_name, "login_ok", request.remote_addr)
         return redirect(next_url if _is_safe_next(next_url) else "/")
 
-    return render_template_string(_LOGIN_TEMPLATE, next_url=next_url)
+    return render_template_string(
+        _LOGIN_TEMPLATE, next_url=next_url, csrf_token=generate_csrf()
+    )
 
 
 @auth_bp.route("/logout")

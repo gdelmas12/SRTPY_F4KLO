@@ -28,8 +28,15 @@ from flask_login import current_user
 
 from .routes import STORE_KEY, LOCK_KEY
 from .store import ROLES, AuthError
+from .csrf import generate_csrf, require_csrf
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
+
+
+@admin_bp.before_request
+def _csrf_protect():
+    """Valide le jeton CSRF sur toute requête POST de l'interface admin."""
+    require_csrf()
 
 
 def admin_required(f):
@@ -99,6 +106,7 @@ _ADMIN_TEMPLATE = """
            (expire dans ~{{ lock.expires_in_int }}s).</p>
         <form method="post" action="{{ url_for('admin.lock_release') }}"
               onsubmit="return confirm('Forcer la libération du verrou ?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button class="btn btn-sm btn-danger">Forcer la libération</button>
         </form>
       {% else %}
@@ -120,6 +128,7 @@ _ADMIN_TEMPLATE = """
             <td>
               <form method="post" class="form-inline"
                     action="{{ url_for('admin.set_role', login=u.login) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <select name="role" class="form-control form-control-sm mr-1">
                   {% for r in roles %}
                     <option value="{{ r }}" {{ 'selected' if r == u.role }}>{{ r }}</option>
@@ -133,18 +142,21 @@ _ADMIN_TEMPLATE = """
             <td>
               <form method="post" class="form-inline mb-1"
                     action="{{ url_for('admin.set_password', login=u.login) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="password" name="password" placeholder="nouveau mdp"
                        class="form-control form-control-sm mr-1" required>
                 <button class="btn btn-sm btn-outline-secondary">Mot de passe</button>
               </form>
               <form method="post" class="d-inline"
                     action="{{ url_for('admin.toggle_active', login=u.login) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button class="btn btn-sm btn-outline-warning">
                   {{ 'Désactiver' if u.active else 'Activer' }}</button>
               </form>
               <form method="post" class="d-inline"
                     action="{{ url_for('admin.delete', login=u.login) }}"
                     onsubmit="return confirm('Supprimer {{ u.login }} ?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button class="btn btn-sm btn-outline-danger">Suppr.</button>
               </form>
             </td>
@@ -155,6 +167,7 @@ _ADMIN_TEMPLATE = """
 
       <h6 class="mt-3">Créer un utilisateur</h6>
       <form method="post" action="{{ url_for('admin.create') }}" class="form-inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input name="login" placeholder="login" required
                class="form-control form-control-sm mr-1">
         <input type="password" name="password" placeholder="mot de passe" required
@@ -221,7 +234,8 @@ def index():
         a["when"] = _fmt(a["ts"])
 
     return render_template_string(
-        _ADMIN_TEMPLATE, users=users, roles=ROLES, lock=lock, audit=audit
+        _ADMIN_TEMPLATE, users=users, roles=ROLES, lock=lock, audit=audit,
+        csrf_token=generate_csrf()
     )
 
 

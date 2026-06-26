@@ -25,7 +25,9 @@ requirements:
     - dash-html-components
     - dash-core-components
     - digital_rf
+    - flask-limiter
     - flask-login
+    - flask-wtf
     - gnuradio-core
     - gnuradio-zeromq
     - gnuradio-osmosdr

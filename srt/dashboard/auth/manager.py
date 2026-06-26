@@ -18,6 +18,7 @@ from .store import UserStore
 from .models import User
 from .routes import auth_bp, STORE_KEY, AUTH_ENABLED_KEY, LOCK_KEY
 from .admin_routes import admin_bp
+from .limiter import limiter
 
 _SECRET_FILENAME = ".srt_secret_key"
 _DB_FILENAME = "srt_auth.db"
@@ -62,9 +63,14 @@ def init_auth(server, config_dir, config_dict):
     enabled = config_dict.get("DASHBOARD_AUTH", True)
 
     server.config["SECRET_KEY"] = _load_or_create_secret(config_dir)
-    # Cookie de session durci (cf. phase 5 pour Secure derrière TLS).
+    # Cookie de session durci. Secure à activer derrière TLS (reverse proxy
+    # HTTPS) via DASHBOARD_COOKIE_SECURE: Yes — sinon le cookie ne serait pas
+    # émis sur une liaison HTTP simple (LAN).
     server.config.setdefault("SESSION_COOKIE_HTTPONLY", True)
     server.config.setdefault("SESSION_COOKIE_SAMESITE", "Lax")
+    server.config["SESSION_COOKIE_SECURE"] = bool(
+        config_dict.get("DASHBOARD_COOKIE_SECURE", False)
+    )
 
     store = UserStore(Path(config_dir).expanduser() / _DB_FILENAME)
     server.config[STORE_KEY] = store
@@ -74,6 +80,10 @@ def init_auth(server, config_dir, config_dict):
     login_manager.login_view = "auth.login"
     login_manager.login_message = "Veuillez vous connecter pour accéder à cette page."
     login_manager.init_app(server)
+
+    # Anti-bruteforce sur /login (cf. routes.login). Stockage mémoire,
+    # adapté au dashboard mono-process.
+    limiter.init_app(server)
 
     @login_manager.user_loader
     def load_user(user_id):
