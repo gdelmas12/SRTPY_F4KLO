@@ -32,6 +32,13 @@ from .messaging.status_fetcher import StatusThread
 from .messaging.command_dispatcher import CommandThread
 from .messaging.spectrum_fetcher import SpectrumThread
 
+try:
+    from flask_login import current_user
+    from .auth import init_auth
+    _HAS_AUTH = True
+except ImportError:
+    _HAS_AUTH = False
+
 
 def generate_app(config_dir, config_dict):
     """Generates App and Server Objects for Hosting Dashboard
@@ -61,6 +68,19 @@ def generate_app(config_dir, config_dict):
         ],
     )
     app.title = software
+
+    # Authentification (phase 2) : établit l'identité ; la lecture reste
+    # anonyme. Échec gracieux si les dépendances ne sont pas installées —
+    # le dashboard fonctionne alors en mode anonyme sans /login.
+    auth_enabled = False
+    if _HAS_AUTH:
+        try:
+            init_auth(server, config_dir, config_dict)
+            auth_enabled = True
+        except Exception as exc:  # noqa: BLE001
+            print(f"[auth] désactivée (initialisation impossible) : {exc}")
+    else:
+        print("[auth] désactivée : flask_login/argon2 absents.")
 
     # Start Listening for Radio and Status Data
     status_thread = StatusThread(port=5555)
@@ -117,22 +137,29 @@ def generate_app(config_dir, config_dict):
                 ),
             ]
         ),
-        "Image": html.Div(
-            [
-                html.A(
-                    [
-                        html.Img(
-                            src="data:image/png;base64,{}".format(
-                                encoded_image.decode()
-                            ),
-                            style={"height": "100%", "width": "100%"},
-                        )
-                    ],
-                    href="https://www.haystack.mit.edu/",
-                )
-            ]
-        ),
     }
+    # Section "Compte" : état de connexion + lien login/logout (phase 2).
+    # Navigation pleine page via <a href> car /login et /logout sont des
+    # routes Flask, pas des pages Dash. Insérée avant l'image (bas de sidebar).
+    if auth_enabled:
+        side_content["Compte"] = html.Div(
+            [html.H4("Compte"), html.Div(id="auth-status")]
+        )
+    side_content["Image"] = html.Div(
+        [
+            html.A(
+                [
+                    html.Img(
+                        src="data:image/png;base64,{}".format(
+                            encoded_image.decode()
+                        ),
+                        style={"height": "100%", "width": "100%"},
+                    )
+                ],
+                href="https://www.haystack.mit.edu/",
+            )
+        ]
+    )
     sidebar = generate_sidebar(side_title, side_content)
 
     # Build Dashboard Framework
@@ -343,5 +370,40 @@ def generate_app(config_dir, config_dict):
                 html.P(f"The pathname {pathname} was not recognised..."),
             ]
         )
+
+    if auth_enabled:
+        @app.callback(
+            Output("auth-status", "children"),
+            [Input("fast-interval", "n_intervals")],
+        )
+        def update_auth_status(n):
+            """Affiche l'état de connexion et le lien login/logout.
+
+            ``current_user`` est résolu via le cookie de session envoyé avec
+            le POST du callback Dash.
+            """
+            if current_user.is_authenticated:
+                return html.Div(
+                    [
+                        html.Div(
+                            [
+                                html.Span("👤 "),
+                                html.Strong(current_user.login),
+                                html.Span(f"  ({current_user.role})",
+                                          className="text-muted"),
+                            ]
+                        ),
+                        html.A("Se déconnecter", href="/logout",
+                               className="btn btn-sm btn-outline-secondary mt-2"),
+                    ]
+                )
+            return html.Div(
+                [
+                    html.Div("🔓 Lecture seule (anonyme)",
+                             className="text-muted"),
+                    html.A("Se connecter", href="/login",
+                           className="btn btn-sm btn-outline-primary mt-2"),
+                ]
+            )
 
     return server, app
