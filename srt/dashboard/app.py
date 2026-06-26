@@ -34,7 +34,7 @@ from .messaging.spectrum_fetcher import SpectrumThread
 
 try:
     from flask_login import current_user
-    from .auth import init_auth, ControlLock
+    from .auth import init_auth, ControlLock, LOCK_KEY
     _HAS_AUTH = True
 except ImportError:
     _HAS_AUTH = False
@@ -80,6 +80,9 @@ def generate_app(config_dir, config_dict):
             init_auth(server, config_dir, config_dict)
             ttl = config_dict.get("CONTROL_LOCK_TTL", 300)
             control_lock = ControlLock(ttl=ttl)
+            # Rangé pour que l'interface d'admin (phase 4) puisse l'afficher
+            # et le forcer.
+            server.config[LOCK_KEY] = control_lock
             auth_enabled = True
         except Exception as exc:  # noqa: BLE001
             print(f"[auth] désactivée (initialisation impossible) : {exc}")
@@ -390,20 +393,26 @@ def generate_app(config_dir, config_dict):
             le POST du callback Dash.
             """
             if current_user.is_authenticated:
-                return html.Div(
-                    [
-                        html.Div(
-                            [
-                                html.Span("👤 "),
-                                html.Strong(current_user.login),
-                                html.Span(f"  ({current_user.role})",
-                                          className="text-muted"),
-                            ]
-                        ),
-                        html.A("Se déconnecter", href="/logout",
-                               className="btn btn-sm btn-outline-secondary mt-2"),
-                    ]
+                children = [
+                    html.Div(
+                        [
+                            html.Span("👤 "),
+                            html.Strong(current_user.login),
+                            html.Span(f"  ({current_user.role})",
+                                      className="text-muted"),
+                        ]
+                    ),
+                ]
+                if getattr(current_user, "is_admin", False):
+                    children.append(
+                        html.A("Administration", href="/admin",
+                               className="btn btn-sm btn-outline-info mt-2 mr-2")
+                    )
+                children.append(
+                    html.A("Se déconnecter", href="/logout",
+                           className="btn btn-sm btn-outline-secondary mt-2")
                 )
+                return html.Div(children)
             return html.Div(
                 [
                     html.Div("🔓 Lecture seule (anonyme)",

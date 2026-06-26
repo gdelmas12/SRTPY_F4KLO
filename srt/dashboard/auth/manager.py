@@ -16,7 +16,8 @@ from flask_login import LoginManager
 
 from .store import UserStore
 from .models import User
-from .routes import auth_bp, STORE_KEY, AUTH_ENABLED_KEY
+from .routes import auth_bp, STORE_KEY, AUTH_ENABLED_KEY, LOCK_KEY
+from .admin_routes import admin_bp
 
 _SECRET_FILENAME = ".srt_secret_key"
 _DB_FILENAME = "srt_auth.db"
@@ -83,5 +84,6 @@ def init_auth(server, config_dir, config_dict):
         return User.from_row(row)
 
     server.register_blueprint(auth_bp)
+    server.register_blueprint(admin_bp)
 
     return store

@@ -26,6 +26,7 @@ from .models import User
 # circulaire avec manager.py, qui importe ce module).
 STORE_KEY = "SRT_USER_STORE"
 AUTH_ENABLED_KEY = "SRT_AUTH_ENABLED"
+LOCK_KEY = "SRT_CONTROL_LOCK"
 
 auth_bp = Blueprint("auth", __name__)
 

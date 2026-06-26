@@ -17,5 +17,6 @@ exclusif) est ajouté en phase 3.
 from .manager import init_auth
 from .control_lock import ControlLock
 from .access import can_command, guarded_send
+from .routes import LOCK_KEY
 
-__all__ = ["init_auth", "ControlLock", "can_command", "guarded_send"]
+__all__ = ["init_auth", "ControlLock", "can_command", "guarded_send", "LOCK_KEY"]
