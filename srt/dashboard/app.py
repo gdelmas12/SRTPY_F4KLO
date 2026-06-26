@@ -34,7 +34,7 @@ from .messaging.spectrum_fetcher import SpectrumThread
 
 try:
     from flask_login import current_user
-    from .auth import init_auth
+    from .auth import init_auth, ControlLock
     _HAS_AUTH = True
 except ImportError:
     _HAS_AUTH = False
@@ -73,9 +73,13 @@ def generate_app(config_dir, config_dict):
     # anonyme. Échec gracieux si les dépendances ne sont pas installées —
     # le dashboard fonctionne alors en mode anonyme sans /login.
     auth_enabled = False
+    # control_lock None => autorisation désactivée (toutes commandes permises).
+    control_lock = None
     if _HAS_AUTH:
         try:
             init_auth(server, config_dir, config_dict)
+            ttl = config_dict.get("CONTROL_LOCK_TTL", 300)
+            control_lock = ControlLock(ttl=ttl)
             auth_enabled = True
         except Exception as exc:  # noqa: BLE001
             print(f"[auth] désactivée (initialisation impossible) : {exc}")
@@ -187,7 +191,8 @@ def generate_app(config_dir, config_dict):
     app.validation_layout = html.Div(
         [
             layout,
-            monitor_page.generate_layout(config_dict["SOFTWARE"], config_dir),
+            monitor_page.generate_layout(config_dict["SOFTWARE"], config_dir,
+                                         control_enabled=auth_enabled),
             system_page.generate_layout(),
             #    figure_page.generate_layout()
         ]
@@ -207,7 +212,8 @@ def generate_app(config_dir, config_dict):
         command_thread,
         raw_spectrum_thread,
         cal_spectrum_thread,
-        software
+        software,
+        control_lock=control_lock,
     )
     # Create Callbacks for System Page Objects
     system_page.register_callbacks(app, config_dict, status_thread)
@@ -357,7 +363,8 @@ def generate_app(config_dir, config_dict):
         """
 
         if pathname in ["/", f"/{pages['Monitor Page']}"]:
-            return monitor_page.generate_layout(config_dict["SOFTWARE"], config_dir)
+            return monitor_page.generate_layout(config_dict["SOFTWARE"], config_dir,
+                                                control_enabled=auth_enabled)
         elif pathname == f"/{pages['System Page']}":
             return system_page.generate_layout()
         # elif pathname == f"/{pages['Figure Page']}":

@@ -43,6 +43,22 @@ from .graphs import (
 from astropy.table import Table
 from srt import config_loader
 
+try:
+    from ..auth.access import guarded_send, can_command
+    from ..auth.routes import STORE_KEY
+    from flask_login import current_user
+    from flask import current_app
+    _HAS_AUTH = True
+except ImportError:  # environnement sans auth : pilotage non restreint
+    _HAS_AUTH = False
+
+    def guarded_send(control_lock, command_thread, cmd):
+        command_thread.add_to_queue(cmd)
+        return True
+
+    def can_command(control_lock):
+        return True
+
 
 root_folder = Path(__file__).parent.parent.parent.parent
 
@@ -765,8 +781,58 @@ def generate_popups(software, config_dir=None):
     )
 
 
-def generate_layout(software, config_dir=None):
+def generate_control_bar():
+    """Barre de prise de contrôle exclusif de l'antenne (phase 3).
+
+    Affiche l'état du verrou (id ``control-status``) et propose les boutons
+    « Prendre le contrôle » / « Libérer ». ``control-signal`` est une sortie
+    masquée pour les callbacks de boutons.
+    """
+    return html.Div(
+        [
+            dbc.Alert(
+                dbc.Row(
+                    [
+                        dbc.Col(html.Div(id="control-status"),
+                                align="center"),
+                        dbc.Col(
+                            html.Div(
+                                [
+                                    dbc.Button("Prendre le contrôle",
+                                               id="btn-take-control",
+                                               color="primary", size="sm",
+                                               className="mr-2"),
+                                    dbc.Button("Libérer",
+                                               id="btn-release-control",
+                                               color="secondary", size="sm",
+                                               outline=True),
+                                ]
+                            ),
+                            width="auto", align="center",
+                        ),
+                    ],
+                    align="center", justify="between", className="m-0",
+                ),
+                id="control-bar", color="light",
+                style={"marginBottom": "6px", "padding": "6px 12px"},
+            ),
+            html.Div(id="control-signal", style={"display": "none"}),
+        ]
+    )
+
+
+def generate_layout(software, config_dir=None, control_enabled=False):
     """Generates the Basic Layout for the Monitor Page
+
+    Parameters
+    ----------
+    software : str
+        Nom du logiciel (SRT / VSRT).
+    config_dir : str, optional
+        Répertoire de configuration.
+    control_enabled : bool, optional
+        Insère la barre de prise de contrôle exclusif si l'authentification
+        est active (phase 3).
 
     Returns
     -------
@@ -821,10 +887,12 @@ def generate_layout(software, config_dir=None):
             dbc.DropdownMenuItem("Shutdown", id="btn-quit"),
         ],
     }
+    control_bar = generate_control_bar() if control_enabled else None
     if software == "Very Small Radio Telescope":
         layout = html.Div(
             [
                 generate_navbar(drop_down_buttons_vsrt),
+                control_bar,
                 dbc.Alert("Recording", color="danger",
                           id="recording-alert", is_open=False),
                 generate_first_row(),
@@ -839,6 +907,7 @@ def generate_layout(software, config_dir=None):
             [
                 generate_navbar(drop_down_buttons_srt,
                                 pointing_status_id="nav-pointing-status"),
+                control_bar,
                 dbc.Alert("Recording", color="danger",
                           id="recording-alert", is_open=False),
                 generate_first_row(),
@@ -883,7 +952,8 @@ def _indi_on_target(status):
 
 
 def register_callbacks(
-    app, config, status_thread, command_thread, raw_spectrum_thread, cal_spectrum_thread, software
+    app, config, status_thread, command_thread, raw_spectrum_thread, cal_spectrum_thread, software,
+    control_lock=None
 ):
     """Registers the Callbacks for the Monitor Page
 
@@ -1118,8 +1188,14 @@ def register_callbacks(
                     # Assume that the user uploaded a txt file
                     loaded_file = io.StringIO(decoded.decode("utf-8"))
                     lines = [line.rstrip() for line in loaded_file]
+                    if not can_command(control_lock):
+                        return html.Div(
+                            ["Action refusée : prenez le contrôle de "
+                             "l'antenne (rôle operator requis)."],
+                            style={"color": "#c0392b"},
+                        )
                     for line in lines:
-                        command_thread.add_to_queue(line)
+                        guarded_send(control_lock, command_thread, line)
                     return html.Div(["Command File Uploaded Successfully"])
             except Exception as e:
                 print(e)
@@ -1240,11 +1316,11 @@ def register_callbacks(
             button_id = ctx.triggered[0]["prop_id"].split(".")[0]
             if button_id == "az-el-graph-btn-yes":
                 if not vsrt:
-                    command_thread.add_to_queue(
-                        f"{clickData['points'][0]['text']}{mode}")
+                    guarded_send(control_lock, command_thread,
+                                 f"{clickData['points'][0]['text']}{mode}")
                 elif vsrt:
-                    command_thread.add_to_queue(
-                        f"object {clickData['points'][0]['text']}")
+                    guarded_send(control_lock, command_thread,
+                                 f"object {clickData['points'][0]['text']}")
             if (
                 n_clicks_yes
                 or n_clicks_no
@@ -1304,7 +1380,7 @@ def register_callbacks(
         else:
             button_id = ctx.triggered[0]["prop_id"].split(".")[0]
             if button_id == "obs-obj-btn-yes":
-                command_thread.add_to_queue(f"object {object}")
+                guarded_send(control_lock, command_thread, f"object {object}")
             if n_clicks_yes or n_clicks_no or n_clicks_btn:
                 return not is_open
             return is_open
@@ -1328,7 +1404,7 @@ def register_callbacks(
         else:
             button_id = ctx.triggered[0]["prop_id"].split(".")[0]
             if button_id == "obs-coords-btn-yes":
-                command_thread.add_to_queue(f"obj_coords {az} {el}")
+                guarded_send(control_lock, command_thread, f"obj_coords {az} {el}")
             if n_clicks_yes or n_clicks_no or n_clicks_btn:
                 return not is_open
             return is_open
@@ -1351,7 +1427,7 @@ def register_callbacks(
         else:
             button_id = ctx.triggered[0]["prop_id"].split(".")[0]
             if button_id == "coords-btn-yes":
-                command_thread.add_to_queue(f"coords {lat} {long}")
+                guarded_send(control_lock, command_thread, f"coords {lat} {long}")
             if n_clicks_yes or n_clicks_no or n_clicks_btn:
                 return not is_open
             return is_open
@@ -1376,7 +1452,7 @@ def register_callbacks(
         else:
             button_id = ctx.triggered[0]["prop_id"].split(".")[0]
             if button_id == "point-btn-yes":
-                command_thread.add_to_queue(f"azel {az} {el}")
+                guarded_send(control_lock, command_thread, f"azel {az} {el}")
             if n_clicks_yes or n_clicks_no or n_clicks_btn:
                 return not is_open
             return is_open
@@ -1400,7 +1476,7 @@ def register_callbacks(
         else:
             button_id = ctx.triggered[0]["prop_id"].split(".")[0]
             if button_id == "freq-btn-yes":
-                command_thread.add_to_queue(f"freq {freq}")
+                guarded_send(control_lock, command_thread, f"freq {freq}")
             if n_clicks_yes or n_clicks_no or n_clicks_btn:
                 return not is_open
             return is_open
@@ -1424,7 +1500,7 @@ def register_callbacks(
         else:
             button_id = ctx.triggered[0]["prop_id"].split(".")[0]
             if button_id == "samp-btn-yes":
-                command_thread.add_to_queue(f"samp {samp}")
+                guarded_send(control_lock, command_thread, f"samp {samp}")
             if n_clicks_yes or n_clicks_no or n_clicks_btn:
                 return not is_open
             return is_open
@@ -1449,7 +1525,7 @@ def register_callbacks(
         else:
             button_id = ctx.triggered[0]["prop_id"].split(".")[0]
             if button_id == "offset-btn-yes":
-                command_thread.add_to_queue(f"offset {az} {el}")
+                guarded_send(control_lock, command_thread, f"offset {az} {el}")
             if n_clicks_yes or n_clicks_no or n_clicks_btn:
                 return not is_open
             return is_open
@@ -1473,7 +1549,7 @@ def register_callbacks(
         else:
             button_id = ctx.triggered[0]["prop_id"].split(".")[0]
             if button_id == "record-btn-yes":
-                command_thread.add_to_queue(f"record {record_option}")
+                guarded_send(control_lock, command_thread, f"record {record_option}")
                 print("alert")
 
             if n_clicks_yes or n_clicks_no or n_clicks_btn:
@@ -1584,11 +1660,80 @@ def register_callbacks(
         else:
             button_id = ctx.triggered[0]["prop_id"].split(".")[0]
             if button_id == "btn-stow":
-                command_thread.add_to_queue("stow")
+                guarded_send(control_lock, command_thread, "stow")
             if button_id == "btn-stop-record":
-                command_thread.add_to_queue("roff")
+                guarded_send(control_lock, command_thread, "roff")
                 return not is_open
             elif button_id == "btn-quit":
-                command_thread.add_to_queue("quit")
+                guarded_send(control_lock, command_thread, "quit")
             elif button_id == "btn-calibrate":
-                command_thread.add_to_queue("calibrate")
+                guarded_send(control_lock, command_thread, "calibrate")
+
+    # --- Verrou de contrôle exclusif (phase 3) ------------------------------
+    # Enregistrés uniquement si l'authentification est active (control_lock
+    # fourni). Sinon le pilotage reste libre et la barre n'est pas affichée.
+    if control_lock is not None and _HAS_AUTH:
+
+        def _audit_control(action, detail=None):
+            try:
+                store = current_app.config.get(STORE_KEY)
+                if store is not None:
+                    store.log(getattr(current_user, "login", None),
+                              action, detail)
+            except Exception:  # noqa: BLE001
+                pass
+
+        @app.callback(
+            Output("control-status", "children"),
+            [Input("fast-interval", "n_intervals")],
+        )
+        def update_control_status(n):
+            """État du verrou + auto-heartbeat tant que l'onglet est ouvert."""
+            if not current_user.is_authenticated:
+                return html.Span("🔒 Lecture seule — connectez-vous pour piloter.",
+                                 className="text-muted")
+            if not current_user.is_operator:
+                return html.Span(
+                    f"🔒 {current_user.login} (viewer) — pas de droit de pilotage.",
+                    className="text-muted")
+
+            st = control_lock.status()
+            if st["held"] and st["holder_id"] == current_user.id:
+                control_lock.heartbeat(current_user.id)  # présence
+                exp = int(st["expires_in"] or 0)
+                return html.Span(
+                    [html.Strong("🎮 Vous pilotez l'antenne"),
+                     html.Span(f"  (bail ~{exp}s)", className="text-muted")],
+                    style={"color": "#2e7d32"})
+            if st["held"]:
+                extra = " — vous pouvez préempter (admin)" if current_user.is_admin else ""
+                return html.Span(
+                    f"⛔ Antenne pilotée par « {st['holder_login']} »{extra}.",
+                    style={"color": "#c0392b"})
+            return html.Span("🟢 Antenne libre — cliquez « Prendre le contrôle ».",
+                             style={"color": "#1565c0"})
+
+        @app.callback(
+            Output("control-signal", "children"),
+            [Input("btn-take-control", "n_clicks"),
+             Input("btn-release-control", "n_clicks")],
+        )
+        def control_buttons(n_take, n_release):
+            ctx = dash.callback_context
+            if not ctx.triggered or not current_user.is_authenticated:
+                raise PreventUpdate
+            button_id = ctx.triggered[0]["prop_id"].split(".")[0]
+            if button_id == "btn-take-control":
+                if not current_user.is_operator:
+                    raise PreventUpdate
+                if control_lock.acquire(current_user):
+                    _audit_control("control_acquired")
+                elif current_user.is_admin:
+                    control_lock.preempt(current_user)
+                    _audit_control("control_preempted")
+                else:
+                    _audit_control("control_denied", "déjà détenu")
+            elif button_id == "btn-release-control":
+                if control_lock.release(current_user.id):
+                    _audit_control("control_released")
+            raise PreventUpdate
