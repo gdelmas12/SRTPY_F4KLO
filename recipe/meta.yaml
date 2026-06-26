@@ -18,12 +18,14 @@ requirements:
     - python >=3.6
     - setuptools
   run:
+    - argon2-cffi
     - astropy
     - dash
     - dash-bootstrap-components
     - dash-html-components
     - dash-core-components
     - digital_rf
+    - flask-login
     - gnuradio-core
     - gnuradio-zeromq
     - gnuradio-osmosdr
