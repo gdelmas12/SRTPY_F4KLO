@@ -136,10 +136,18 @@ class SmallRadioTelescopeDaemon:
             self.el_limits,
             indi_config=indi_config,
         )
-        print("test", self.stow_location)
         self.rotor_location = self.stow_location
         self.rotor_destination = self.stow_location
         self.rotor_offsets = (0.0, 0.0)
+        # INDI : on aligne la cible interne sur la position réelle de l'antenne
+        # lue depuis le serveur, pour qu'aucun ordre (ex. slew vers le stow) ne
+        # soit émis au démarrage. Le moteur ne bougera qu'une fois une cible
+        # explicitement demandée. Les moteurs série (sans retour de position)
+        # conservent le comportement par défaut (supposent le stow).
+        if self.motor_type == "INDI":
+            current = self.rotor.get_azimuth_elevation()
+            self.rotor_location = current
+            self.rotor_destination = current
         self.rotor_cmd_location = tuple(
             map(add, self.rotor_destination, self.rotor_offsets)
         )
