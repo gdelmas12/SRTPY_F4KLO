@@ -277,6 +277,18 @@ class INDIMonitor:
         self.client = None
 
     # --- Lecture d'état -----------------------------------------------------
+    def refresh(self):
+        """Applique les vecteurs reçus par le thread d'écoute à indivectors.list.
+
+        Le thread récepteur d'indiclient ne fait qu'empiler les trames dans
+        ``receive_vector_queue`` ; ``get_float`` lit dans ``indivectors.list``,
+        qui n'est mis à jour que par ``process_receive_vector_queue()``. Or
+        ``get_vector`` ne draine cette file que si le vecteur est *absent* de la
+        liste — donc dès le 2e cycle on relit la valeur figée du 1er. On draine
+        donc explicitement la file à chaque cycle pour voir la position à jour.
+        """
+        self.client.process_receive_vector_queue()
+
     def read_coord_state(self):
         """État INDI de la propriété d'azimut (Idle/Ok/Busy/Alert/Unknown)."""
         try:
@@ -343,6 +355,7 @@ class INDIMonitor:
             return False
 
         try:
+            self.refresh()
             state = self.read_coord_state()
             val_a, val_b = self.read_values()
         except Exception as exc:

@@ -156,6 +156,13 @@ class INDIMotor(Motor):
         """Background thread: reads position from INDI at regular intervals."""
         while True:
             try:
+                # Le thread récepteur d'indiclient empile les trames reçues dans
+                # receive_vector_queue ; get_float lit indivectors.list, qui n'est
+                # mis à jour que par process_receive_vector_queue(). get_vector ne
+                # draine cette file que si le vecteur est absent de la liste — donc
+                # sans cet appel, dès le 2e polling on relit la position figée du
+                # 1er. On draine explicitement la file à chaque cycle.
+                self._client.process_receive_vector_queue()
                 val_a = self._client.get_float(self._device, self._az_prop, self._az_elem)
                 val_b = self._client.get_float(self._device, self._el_prop, self._el_elem)
                 if val_a is None or val_b is None:
