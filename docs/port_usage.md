@@ -23,3 +23,5 @@ Quick descriptions of each port, its intended purpose in the system, and the ori
 | Dashboard Webpage         |  8080 | Dashboard | User            |
 
 Note: User (Opt.) indicates a port where there is no intended destination unless the user optionally wishes to listen to that port with a GNU Radio ZMQ Sub Source.
+
+Pour visualiser en direct le trafic de ces ports dans une console (une couleur par flux), voir le moniteur ZMQ : [`zmq_monitor.md`](zmq_monitor.md) (`scripts/zmq_monitor.py`).
