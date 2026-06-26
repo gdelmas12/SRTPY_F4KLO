@@ -852,6 +852,36 @@ def generate_layout(software, config_dir=None):
     return layout
 
 
+def _indi_on_target(status):
+    """Indique si l'antenne est arrivée à la cible désignée.
+
+    Pour un moteur INDI, « sur cible » est déterminé par la **proximité de
+    position** : le faisceau pointe à moins d'un ``beam_width`` de la consigne.
+    L'état INDI de la propriété de coordonnées (``coord_state``) n'est PAS
+    utilisé comme critère d'arrivée car les drivers de monture repassent la
+    propriété en ``Busy`` à chaque ré-émission de coordonnées — y compris
+    pendant le suivi d'un objet, alors que l'antenne est physiquement sur la
+    cible. On ne s'en sert que pour signaler une erreur (``Alert``) et comme
+    repli quand la position est indisponible.
+
+    Pour un moteur non-INDI, on retombe sur l'indicateur ``is_pointing``.
+    """
+    indi = status.get("indi_status")
+    coord_state = indi.get("coord_state", "Unknown") if indi else None
+    if coord_state is None:  # moteur non-INDI
+        return not status.get("is_pointing", False)
+    if coord_state == "Alert":
+        return False
+    actual = status.get("motor_azel")
+    target = status.get("motor_cmd_azel")
+    if actual is None or target is None:
+        # Position inconnue : repli sur l'état INDI.
+        return coord_state in ("Ok", "Idle")
+    tol = status.get("beam_width", 1.0)
+    return (abs(actual[0] - target[0]) <= tol and
+            abs(actual[1] - target[1]) <= tol)
+
+
 def register_callbacks(
     app, config, status_thread, command_thread, raw_spectrum_thread, cal_spectrum_thread, software
 ):
@@ -903,29 +933,21 @@ def register_callbacks(
             az_act, el_act = actual
             az_tgt, el_tgt = target
 
-            indi = status.get("indi_status")
-            coord_state = indi.get("coord_state", "Unknown") if indi else None
             tracking_object = status.get("tracking_object")
+            on_target = _indi_on_target(status)
 
-            if coord_state == "Busy":
+            if not on_target:
+                # En mouvement vers la cible (slewing)
                 txt = (f"⟳ Az {az_act:.1f}°→{az_tgt:.1f}°  "
                        f"El {el_act:.1f}°→{el_tgt:.1f}°")
                 return txt, {**base_style, "color": "#ffa040"}
-            elif coord_state in ("Ok", "Idle") and tracking_object:
+            elif tracking_object:
+                # Arrivé et en suivi d'un objet
                 txt = f"⟳ {tracking_object}  Az {az_tgt:.1f}°  El {el_tgt:.1f}°"
                 return txt, {**base_style, "color": "#87ceeb"}
-            elif coord_state in ("Ok", "Idle"):
+            else:
                 txt = f"✓ Sur cible  Az {az_tgt:.1f}°  El {el_tgt:.1f}°"
                 return txt, {**base_style, "color": "#90ee90"}
-            else:
-                # Fallback pour moteurs non-INDI
-                is_pointing = status.get("is_pointing", False)
-                if not is_pointing:
-                    txt = f"✓ Sur cible  Az {az_tgt:.1f}°  El {el_tgt:.1f}°"
-                    return txt, {**base_style, "color": "#90ee90"}
-                txt = (f"⟳ Az {az_act:.1f}°→{az_tgt:.1f}°  "
-                       f"El {el_act:.1f}°→{el_tgt:.1f}°")
-                return txt, {**base_style, "color": "#ffa040"}
 
     @app.callback(
         Output("cal-spectrum-histogram", "figure"),
@@ -1114,14 +1136,7 @@ def register_callbacks(
         if status is not None:
             actual = status["motor_azel"]
             target = status.get("motor_cmd_azel")
-            indi = status.get("indi_status")
-            coord_state = indi.get("coord_state", "Unknown") if indi else None
-            if coord_state in ("Ok", "Idle"):
-                on_target = True
-            elif coord_state == "Busy":
-                on_target = False
-            else:
-                on_target = not status.get("is_pointing", False)
+            on_target = _indi_on_target(status)
             return generate_az_el_graph(
                 status["az_limits"],
                 status["el_limits"],
