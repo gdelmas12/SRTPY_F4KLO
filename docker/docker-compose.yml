@@ -1,0 +1,47 @@
+# srt-py — déploiement full hardware (SDR RTL par USB, moteur INDI en réseau).
+#
+# Prérequis hôte (voir docker/README.md) :
+#   - Docker + Compose v2
+#   - Module noyau dvb_usb_rtl28xxu blacklisté (sinon il capte le dongle RTL-SDR)
+#   - Un serveur INDI joignable (MOTOR_PORT="host:7624" dans config.yaml)
+#
+# Les chemins hôtes sont paramétrables via un fichier .env (voir docker/README.md) :
+#   SRT_CONFIG_DIR=/chemin/vers/config   SRT_DATA_DIR=/chemin/vers/saves
+#
+# Lancement :  docker compose -f docker/docker-compose.yml up -d --build
+
+services:
+  srt:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: srt-py:latest
+    container_name: srt-py
+
+    # network_mode host : le plus simple pour ce déploiement.
+    #  - le dashboard écoute directement sur DASHBOARD_PORT de l'hôte ;
+    #  - le moteur INDI est joignable via MOTOR_PORT="host:7624" ;
+    #  - les ports ZMQ internes 5555-5563 restent en loopback dans le conteneur.
+    network_mode: host
+
+    # Accès USB au RTL-SDR (userspace/libusb). privileged simplifie les permissions
+    # sur les nœuds /dev/bus/usb ; à défaut, utiliser 'devices' + group_add plugdev.
+    privileged: true
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+      # Config de l'observatoire (config.yaml, schema.yaml, sky_coords.csv, indi_config.yaml).
+      # En lecture/écriture : l'auth y crée .srt_secret_key et srt_auth.db.
+      - ${SRT_CONFIG_DIR:-./config-example}:/config
+      # Répertoire de sauvegardes — dans config.yaml, mettre SAVE_DIRECTORY: /data
+      - ${SRT_DATA_DIR:-srt-data}:/data
+
+    environment:
+      # Répertoire de config lu par l'entrypoint (doit correspondre au montage ci-dessus).
+      CONFIG_DIR: /config
+      CONFIG_NAME: config.yaml
+      # SRT_DASH_ONLY: "1"   # décommenter pour ne lancer que le dashboard (sans GNU Radio)
+
+    restart: unless-stopped
+
+volumes:
+  srt-data:
