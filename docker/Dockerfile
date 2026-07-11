@@ -26,8 +26,11 @@ COPY --chown=$MAMBA_USER:$MAMBA_USER . /src
 RUN micromamba run -n srt python -m pip install /src --no-deps --no-build-isolation
 
 # conda-pack : relocalise l'env sous /venv (chemin identique au runtime).
+# USER root : l'image micromamba tourne en $MAMBA_USER, qui n'a pas le droit
+# de créer /venv à la racine du système de fichiers.
+USER root
 RUN micromamba install -y -n base -c conda-forge conda-pack \
-    && micromamba run -n base conda-pack -n srt -o /tmp/env.tar \
+    && micromamba run -n base conda-pack -p /opt/conda/envs/srt -o /tmp/env.tar \
     && mkdir /venv \
     && tar -xf /tmp/env.tar -C /venv \
     && rm /tmp/env.tar \

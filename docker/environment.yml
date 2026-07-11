@@ -1,14 +1,15 @@
 # Environnement conda pour l'image Docker srt-py.
 # Dérivé des dépendances `run:` de recipe/meta.yaml.
-# Python figé à 3.10 pour coller à l'env de référence (build_env) qui lance l'app.
+# Python 3.12 : version minimale exigée par indiclient (pip, ci-dessous).
 name: srt
 channels:
   - conda-forge
 dependencies:
-  - python=3.10
+  - python=3.12
   - pip
   - setuptools
   - wheel
+  - git
   # --- Dashboard / web ---
   - argon2-cffi
   - dash
@@ -37,6 +38,6 @@ dependencies:
   # --- Transport / série ---
   - pyzmq
   - pyserial
-  # --- Moteur INDI (client Python absent de conda-forge) ---
+  # --- Moteur INDI (client Python absent de conda-forge et de PyPI) ---
   - pip:
-      - indiclient
+      - git+https://github.com/MMTObservatory/indiclient
