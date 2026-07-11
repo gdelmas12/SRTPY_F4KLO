@@ -3,7 +3,11 @@
 set -euo pipefail
 
 # Environnement Python autonome copié depuis l'étape de build (conda-pack).
+# Le script d'activation lit des variables (CONDA_PREFIX, PS1...) sans garde
+# et casse sous 'set -u' : on le désactive le temps du source.
+set +u
 source /venv/bin/activate
+set -u
 
 # Répertoire de config monté en volume (contient config.yaml, schema.yaml,
 # sky_coords.csv et — pour MOTOR_TYPE INDI — indi_config.yaml).
