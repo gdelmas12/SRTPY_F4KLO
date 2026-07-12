@@ -73,7 +73,7 @@ def load_indi_config(config_dir):
 
     config_dir = Path(config_dir)
     indi_config_path = config_dir / "indi_config.yaml"
-    indi_schema_path = Path(__file__).parent.parent / "config" / "indi_schema.yaml"
+    indi_schema_path = config_dir / "indi_schema.yaml"
 
     if not indi_config_path.is_file():
         return None

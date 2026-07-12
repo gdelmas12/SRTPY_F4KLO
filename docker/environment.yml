@@ -1,11 +1,11 @@
 # Environnement conda pour l'image Docker srt-py.
 # Dérivé des dépendances `run:` de recipe/meta.yaml.
-# Python 3.12 : version minimale exigée par indiclient (pip, ci-dessous).
+# Python 3.10 obligatoire pour ce projet.
 name: srt
 channels:
   - conda-forge
 dependencies:
-  - python=3.12
+  - python=3.10
   - pip
   - setuptools
   - wheel
@@ -39,5 +39,10 @@ dependencies:
   - pyzmq
   - pyserial
   # --- Moteur INDI (client Python absent de conda-forge et de PyPI) ---
+  # Épinglé au commit 60066c3 : le HEAD actuel du dépôt exige requires-python
+  # >=3.12 (indiclient/pyproject.toml), incompatible avec le python=3.10 imposé
+  # par ce projet. 60066c3 est le dernier commit avant ce relèvement (encore
+  # sur setup.cfg, python_requires >=3.7) ; le module indiclient/indiclient.py
+  # n'utilise aucune syntaxe >=3.11.
   - pip:
-      - git+https://github.com/MMTObservatory/indiclient
+      - git+https://github.com/MMTObservatory/indiclient@60066c3

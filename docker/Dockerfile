@@ -21,6 +21,29 @@ COPY --chown=$MAMBA_USER:$MAMBA_USER docker/environment.yml /tmp/environment.yml
 RUN micromamba create -y -n srt -f /tmp/environment.yml \
     && micromamba clean --all --yes
 
+# Correctif indiclient/_astropy_init.py : au commit épinglé (voir environment.yml),
+# ce fichier importe encore `update_default_config`, supprimé d'astropy.config.configuration
+# dans astropy >=6 (résolu ici pour Python 3.10). Upstream corrige cet import dans le
+# commit suivant (b88977a), mais ce même commit relève aussi requires-python à >=3.11 —
+# on ne peut donc pas l'épingler. On reprend juste le fichier corrigé de ce commit.
+RUN ASTROPY_INIT=$(find /opt/conda/envs/srt -path '*/site-packages/indiclient/_astropy_init.py') \
+    && printf '%s\n' \
+        "# Licensed under a 3-clause BSD style license - see LICENSE.rst" \
+        "import os" \
+        "from astropy.tests.runner import TestRunner" \
+        "" \
+        "__all__ = ['__version__', 'test']" \
+        "" \
+        "try:" \
+        "    from .version import version as __version__" \
+        "except ImportError:" \
+        "    __version__ = ''" \
+        "" \
+        "# Create the test function for self test" \
+        "test = TestRunner.make_test_runner_in(os.path.dirname(__file__))" \
+        "test.__test__ = False" \
+        > "$ASTROPY_INIT"
+
 # Installation du paquet srt-py dans l'env (noarch, deps déjà résolues par conda).
 COPY --chown=$MAMBA_USER:$MAMBA_USER . /src
 RUN micromamba run -n srt python -m pip install /src --no-deps --no-build-isolation
