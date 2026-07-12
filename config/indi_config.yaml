@@ -2,7 +2,7 @@
 # Used when MOTOR_TYPE is set to INDI in config.yaml
 
 # Address of the INDI server
-host: localhost
+host: simulator.f4klo.ampr.org
 port: 7624
 
 # Name of the INDI device that controls the antenna
