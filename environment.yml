@@ -1,0 +1,61 @@
+# Environnement conda pour le développement local de srt-py (hors Docker).
+# Contenu identique à docker/environment.yml (mêmes deps run que recipe/meta.yaml,
+# même pin python=3.10 + indiclient) : GARDER CES DEUX FICHIERS SYNCHRONISÉS si l'un
+# des deux change. Voir docker/environment.yml pour le détail du raisonnement sur le
+# pin python=3.10 <-> indiclient@60066c3.
+#
+# Usage (dev sans installer srt-py dans l'env — voir CLAUDE.md "conda develop .") :
+#   conda env create -f environment.yml
+#   conda activate srt-py-dev
+#   conda develop .
+#
+# Après création de l'env, indiclient a besoin d'un correctif manuel (astropy >=6 a
+# supprimé update_default_config utilisé par indiclient/_astropy_init.py au commit
+# épinglé) — voir le patch appliqué dans docker/Dockerfile (étape "Correctif
+# indiclient/_astropy_init.py") et le reproduire sur :
+#   $(python -c "import indiclient, os; print(os.path.dirname(indiclient.__file__))")/_astropy_init.py
+name: srt-py-dev
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - setuptools
+  - wheel
+  - git
+  # --- Dashboard / web ---
+  - argon2-cffi
+  - dash
+  - dash-bootstrap-components
+  - dash-html-components
+  - dash-core-components
+  - flask-limiter
+  - flask-login
+  - flask-wtf
+  - plotly
+  - waitress
+  # --- Calcul / données ---
+  - astropy
+  - numpy
+  - pandas
+  - scipy
+  - yamale
+  - digital_rf
+  # --- GNU Radio / SDR (conda-only) ---
+  - gnuradio-core
+  - gnuradio-zeromq
+  - gnuradio-osmosdr
+  - soapysdr
+  - soapysdr-module-rtlsdr
+  - rtl-sdr
+  # --- Transport / série ---
+  - pyzmq
+  - pyserial
+  # --- Moteur INDI (client Python absent de conda-forge et de PyPI) ---
+  # Épinglé au commit 60066c3 : le HEAD actuel du dépôt exige requires-python
+  # >=3.12 (indiclient/pyproject.toml), incompatible avec le python=3.10 imposé
+  # par ce projet. 60066c3 est le dernier commit avant ce relèvement (encore
+  # sur setup.cfg, python_requires >=3.7) ; le module indiclient/indiclient.py
+  # n'utilise aucune syntaxe >=3.11.
+  - pip:
+      - git+https://github.com/MMTObservatory/indiclient@60066c3
