@@ -25,6 +25,13 @@ DASHBOARD_PORT: int()
 DASHBOARD_HOST: ip()
 DASHBOARD_DOWNLOADS: bool()
 DASHBOARD_REFRESH_MS: int()
+# Options d'authentification (voir docs/authentication.md). Facultatives : le code
+# applique ses propres valeurs par défaut. Elles doivent néanmoins être déclarées
+# ici, car validate_yaml_schema() valide en mode strict et rejetterait sinon toute
+# config les utilisant (« Unexpected element »).
+DASHBOARD_AUTH: bool(required=False)
+DASHBOARD_COOKIE_SECURE: bool(required=False)
+CONTROL_LOCK_TTL: int(required=False)
 ---
 location:
     latitude: num()
