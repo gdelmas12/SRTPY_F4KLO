@@ -76,6 +76,10 @@ COPY --from=builder /venv /venv
 COPY docker/entrypoint.sh /usr/local/bin/srt-entrypoint.sh
 RUN chmod +x /usr/local/bin/srt-entrypoint.sh
 
+# Sonde de santé interrogée par le healthcheck de docker-compose.yml
+# (stdlib uniquement, voir l'en-tête du script).
+COPY docker/healthcheck.py /usr/local/bin/srt-healthcheck.py
+
 # Dashboard (voir DASHBOARD_PORT dans la config montée).
 EXPOSE 8080
 

@@ -31,7 +31,9 @@ services:
       - /dev/bus/usb:/dev/bus/usb
       # Config de l'observatoire (config.yaml, schema.yaml, sky_coords.csv, indi_config.yaml).
       # En lecture/écriture : l'auth y crée .srt_secret_key et srt_auth.db.
-      - ${SRT_CONFIG_DIR:-./config-example}:/config
+      # Défaut = config/ du dépôt (config d'exemple pointant sur le simulateur INDI) ;
+      # en déploiement réel, définir SRT_CONFIG_DIR dans docker/.env (voir .env.example).
+      - ${SRT_CONFIG_DIR:-../config}:/config
       # Répertoire de sauvegardes — dans config.yaml, mettre SAVE_DIRECTORY: /data
       - ${SRT_DATA_DIR:-srt-data}:/data
 
@@ -39,7 +41,19 @@ services:
       # Répertoire de config lu par l'entrypoint (doit correspondre au montage ci-dessus).
       CONFIG_DIR: /config
       CONFIG_NAME: config.yaml
-      # SRT_DASH_ONLY: "1"   # décommenter pour ne lancer que le dashboard (sans GNU Radio)
+      # Dashboard seul, sans GNU Radio ni daemon (debug UI) : exporter SRT_DASH_ONLY=1
+      # dans l'environnement, ou passer --dash-only à docker/deploy.sh.
+      SRT_DASH_ONLY: "${SRT_DASH_ONLY:-0}"
+
+    # Santé du conteneur : permet à docker/deploy.sh d'attendre que l'application
+    # soit réellement prête (au lieu de temporiser après 'up -d') et à Docker de
+    # signaler une panne. start_period couvre l'init GNU Radio + lecture INDI.
+    healthcheck:
+      test: ["CMD", "/venv/bin/python", "/usr/local/bin/srt-healthcheck.py"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
 
     restart: unless-stopped
 

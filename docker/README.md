@@ -12,6 +12,26 @@ Rien à installer sur le serveur cible hormis Docker : tout est dans l'image.
 
 ---
 
+## 0. Déploiement automatisé
+
+Pour un déploiement complet en une commande — contrôles hôte, cohérence de la config,
+build, démarrage, puis validation fonctionnelle :
+
+```bash
+./docker/deploy.sh --config-dir /chemin/vers/observatoire
+```
+
+Un compte `admin` est créé au passage (uniquement si aucun compte n'existe), avec un mot
+de passe **généré aléatoirement et affiché une seule fois** en fin de déploiement — il n'y
+a pas de mot de passe par défaut connu d'avance. Pour en imposer un :
+`SRT_ADMIN_PASSWORD='…' ./docker/deploy.sh …` ; pour ne rien créer : `--no-admin`.
+
+Voir `docker/INSTALL.md` pour les options (`--dry-run`, `--fix`, `--dash-only`,
+`--load-image`…) et le détail de chaque contrôle. Les sections ci-dessous décrivent le
+fonctionnement manuel, utile pour comprendre et dépanner.
+
+---
+
 ## 1. Prérequis sur l'hôte
 
 - **Docker Engine** + plugin **Compose v2** (`docker compose version`).
@@ -81,6 +101,15 @@ Dashboard : http://<hôte>:8080 (port de `DASHBOARD_PORT`).
 
 ## 6. Vérifications utiles
 
+Le plus simple est de rejouer la batterie complète (conteneur, config, dashboard, daemon
+ZMQ, INDI, RTL-SDR, persistance) :
+
+```bash
+./docker/smoke-test.sh
+```
+
+À la main, ponctuellement :
+
 ```bash
 # Le conteneur voit-il le dongle RTL-SDR ?
 docker compose -f docker/docker-compose.yml exec srt SoapySDRUtil --find
@@ -88,6 +117,9 @@ docker compose -f docker/docker-compose.yml exec srt SoapySDRUtil --find
 # Le serveur INDI est-il joignable ?
 docker compose -f docker/docker-compose.yml exec srt python -c \
   "import socket; socket.create_connection(('localhost',7624),3); print('INDI OK')"
+
+# Santé du conteneur (healthcheck embarqué)
+docker compose -f docker/docker-compose.yml ps
 ```
 
 ## 7. Notes techniques

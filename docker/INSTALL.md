@@ -8,6 +8,75 @@ USB, moteur **INDI en réseau**) sur un serveur cible, avec la liste des points 
 
 ---
 
+## Voie automatisée (recommandée)
+
+`docker/deploy.sh` déroule l'intégralité de cette procédure, valide chaque prérequis
+**avant** d'agir et exécute la checklist du §8 en fin de course. Chaque échec est
+accompagné du remède correspondant.
+
+```bash
+# déploiement complet : contrôles hôte → config → build → démarrage → compte → validation
+./docker/deploy.sh --config-dir /chemin/vers/observatoire
+
+# variantes utiles
+./docker/deploy.sh preflight                  # contrôles hôte seuls
+./docker/deploy.sh --dry-run                  # affiche sans rien exécuter
+./docker/deploy.sh --fix                      # applique aussi les remèdes sudo (§2)
+./docker/deploy.sh --dash-only --no-hardware  # station sans SDR ni moteur
+./docker/deploy.sh --load-image srt-py.tar.gz # site hors ligne (cf. §4B)
+
+# revalider un déploiement existant, à tout moment (après reboot, incident…)
+./docker/smoke-test.sh
+```
+
+### Compte administrateur initial
+
+La phase `admin` crée automatiquement un compte `admin` (rôle *admin*) **si la base ne
+contient encore aucun compte** — le dashboard est donc utilisable immédiatement, sans
+passer par `scripts/srt_user.py`. Le mot de passe est **généré aléatoirement et affiché
+une seule fois** en fin de déploiement :
+
+```
+┌─ Compte administrateur initial ────────────────────────────
+│  identifiant  : admin
+│  mot de passe : Of-LAiFVNrvoCXWA
+│
+│  Généré aléatoirement, affiché UNE SEULE FOIS : le noter
+│  maintenant, puis le changer depuis le dashboard.
+└────────────────────────────────────────────────────────────
+```
+
+⚠️ Il n'y a **volontairement pas** de mot de passe par défaut connu d'avance : le
+dashboard pilote une antenne et, avec `network_mode: host` + `DASHBOARD_HOST: 0.0.0.0`,
+il est exposé à tout le réseau local.
+
+```bash
+# imposer un identifiant / un mot de passe (variable préférée à l'argument :
+# un mot de passe passé en argument est visible dans « ps »)
+SRT_ADMIN_PASSWORD='…' ./docker/deploy.sh --admin-user gdelmas
+
+# ne créer aucun compte (provisionnement manuel)
+./docker/deploy.sh --no-admin
+
+# rejouer seulement cette phase (sans effet si un compte existe déjà)
+./docker/deploy.sh admin
+```
+
+La phase est ignorée si `DASHBOARD_AUTH: No`. Comptes suivants : via l'admin web, ou
+`python scripts/srt_user.py --config_dir <DIR> add <login> --role operator` (nécessite
+l'environnement conda sur l'hôte — `scripts/` n'est pas embarqué dans l'image).
+
+Codes de sortie : `0` OK · `1` contrôles en échec · `2` usage · `3` prérequis manquant ·
+`4` délai dépassé. Par défaut le script ne modifie que le projet (`docker/.env`, création
+du répertoire de données) ; les actions privilégiées demandent `--fix`, et Docker n'est
+jamais installé automatiquement.
+
+La suite de ce document reste la **référence** : elle explique chaque contrôle, et sert
+de procédure de repli pour le dépannage. Deux points du §8 ne sont pas automatisables
+(affichage du spectre, mouvement réel de l'antenne) et restent à valider à l'œil.
+
+---
+
 ## 0. Prérequis matériel et réseau
 
 | Élément | Attendu |
