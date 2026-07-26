@@ -62,9 +62,39 @@ SRT_ADMIN_PASSWORD='…' ./docker/deploy.sh --admin-user gdelmas
 ./docker/deploy.sh admin
 ```
 
-La phase est ignorée si `DASHBOARD_AUTH: No`. Comptes suivants : via l'admin web, ou
-`python scripts/srt_user.py --config_dir <DIR> add <login> --role operator` (nécessite
-l'environnement conda sur l'hôte — `scripts/` n'est pas embarqué dans l'image).
+La phase est ignorée si `DASHBOARD_AUTH: No`.
+
+⚠️ **Comptes suivants — `srt_user.py` ne fonctionne pas directement sur l'hôte.** Le
+conteneur tourne en `root` : `srt_auth.db` et `.srt_secret_key` sont donc créés dans le
+config_dir en `root:root`, mode `0600`. Un `scripts/srt_user.py` lancé sous ton compte
+échoue en *permission denied*. Trois voies possibles :
+
+**1. Depuis le conteneur** (recommandé — aucune dépendance sur l'hôte). Le script passe en
+argument et le mot de passe par stdin, pour qu'il n'apparaisse pas dans `ps` :
+
+```bash
+read -rsp "Mot de passe : " PW && echo
+printf '%s' "$PW" | docker compose -f docker/docker-compose.yml exec -T srt \
+  /venv/bin/python -c 'import os, sys
+from pathlib import Path
+from srt.dashboard.auth.store import UserStore
+store = UserStore(Path(os.environ.get("CONFIG_DIR", "/config")) / "srt_auth.db")
+store.add_user("bob", sys.stdin.read().strip(), role="operator")
+print("compte cree")'
+unset PW
+```
+
+**2. Depuis l'hôte, en root** (nécessite l'environnement conda du projet) :
+
+```bash
+sudo python scripts/srt_user.py --config_dir <DIR> add bob --role operator
+```
+
+**3. Via l'interface d'administration web**, connecté avec le compte admin.
+
+`scripts/` n'est volontairement pas embarqué dans l'image (`Dockerfile.dockerignore`),
+d'où l'appel direct à `UserStore` dans la voie 1. Rôles disponibles : `viewer`,
+`operator`, `admin`.
 
 Codes de sortie : `0` OK · `1` contrôles en échec · `2` usage · `3` prérequis manquant ·
 `4` délai dépassé. Par défaut le script ne modifie que le projet (`docker/.env`, création
@@ -294,6 +324,27 @@ Un utilisateur créé dans l'admin doit survivre à un redémarrage du conteneur
 ls -l /chemin/absolu/vers/observatoire/srt_auth.db \
       /chemin/absolu/vers/observatoire/.srt_secret_key
 ```
+Sortie attendue : deux fichiers **`root:root` en `-rw-------`**. C'est normal — le
+conteneur tourne en `root` et c'est lui qui les crée au premier démarrage. Conséquences
+pratiques :
+
+- les lire ou les modifier depuis l'hôte demande `sudo` (voir la note sur `srt_user.py`
+  dans la section « Voie automatisée ») ;
+- le config_dir lui-même doit rester **inscriptible** et ne jamais être monté en `:ro`,
+  sinon l'auth ne peut pas créer ces fichiers et le login est réinitialisé à chaque
+  démarrage (cf. §10) ;
+- pour repartir de zéro sur les comptes (mot de passe admin perdu, par exemple) :
+
+  ```bash
+  # suppression depuis le conteneur : il y est root, donc pas de sudo à donner
+  docker compose -f docker/docker-compose.yml exec -T srt rm -f /config/srt_auth.db
+  ./docker/deploy.sh admin        # recrée « admin » avec un nouveau mot de passe
+  ```
+
+  ⚠️ Cela supprime **tous** les comptes, pas seulement l'admin. Depuis l'hôte,
+  l'équivalent est `sudo rm <config_dir>/srt_auth.db`.
+- ⚠️ Ne pas supprimer `.srt_secret_key` sans raison : il signe les cookies de session,
+  le régénérer déconnecte tout le monde.
 
 ---
 
@@ -327,6 +378,8 @@ de l'hôte (si le daemon Docker démarre au boot : `sudo systemctl enable docker
 | Dashboard figé (pas de rafraîchissement) | daemon planté ou ZMQ muet → `/debug-zmq` |
 | Sauvegardes perdues au redémarrage | `SAVE_DIRECTORY` ≠ `/data`, ou `/data` non monté (§6) |
 | Login réinitialisé à chaque run | config_dir monté en `:ro` ou non persistant (l'auth doit pouvoir écrire) |
+| `srt_user.py` : *permission denied* sur `srt_auth.db` | fichier créé `root:root` par le conteneur → passer par la voie 1 (dans le conteneur) ou `sudo`, cf. §8.8 |
+| Mot de passe admin perdu | supprimer la base puis `./docker/deploy.sh admin` → nouveau compte `admin`, mot de passe affiché (supprime **tous** les comptes), cf. §8.8 |
 | Image très volumineuse | attendu (gnuradio) ; le multi-stage conda-pack a déjà retiré conda/micromamba |
 
 ---
