@@ -6,15 +6,17 @@ host: simulator.f4klo.ampr.org
 port: 7624
 
 # Name of the INDI device that controls the antenna
-device: Telescope
+device: Simulateur_Radiotelescope
 
 # INDI property and element names for azimuth
-az_property: HORIZONTAL_COORD
-az_element: AZ
+# (equatorial mode: this element carries RA, in hours)
+az_property: EQUATORIAL_EOD_COORD
+az_element: RA
 
 # INDI property and element names for elevation (altitude)
-el_property: HORIZONTAL_COORD
-el_element: ALT
+# (equatorial mode: this element carries Dec, in degrees)
+el_property: EQUATORIAL_EOD_COORD
+el_element: DEC
 
 # Interval in seconds between position reads from the INDI server (default: 1.0)
 poll_interval: 1.0
@@ -24,8 +26,9 @@ poll_interval: 1.0
 # 'equatorial'             : values are RA (hours) and Dec (degrees) in epoch-of-date;
 #                            automatic conversion to Az/El using the observer location below.
 #                            The point() command also converts Az/El → RA/Dec before sending.
-coordinate_system: horizontal
+coordinate_system: equatorial
 
 # Observer location — required when coordinate_system is 'equatorial'.
-# latitude: 42.5    # degrees, positive north
-# longitude: -71.5  # degrees, positive east
+# Must match STATION in config.yaml.
+latitude: 42.5    # degrees, positive north
+longitude: -71.5  # degrees, positive east
