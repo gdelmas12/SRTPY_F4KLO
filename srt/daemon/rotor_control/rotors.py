@@ -113,6 +113,36 @@ class Rotor:
             el, self.el_limits
         )
 
+    def set_tracking(self, track):
+        """Track the target (True) or stop on arrival (False), if the motor can."""
+        if hasattr(self.motor, "set_tracking"):
+            self.motor.set_tracking(track)
+
+    def park(self):
+        """Ask the motor to park itself, if it can.
+
+        Returns
+        -------
+        bool
+            True if a park command was sent, False if the motor has no park
+            function (the caller then slews to the stow position instead).
+        """
+        if hasattr(self.motor, "park"):
+            return self.motor.park()
+        return False
+
+    def is_busy(self):
+        """True while a motor that reports its state is still moving to its target."""
+        if hasattr(self.motor, "is_busy"):
+            return self.motor.is_busy()
+        return False
+
+    def park_complete(self):
+        """True once a motor with a park function has reached its park position."""
+        if hasattr(self.motor, "park_complete"):
+            return self.motor.park_complete()
+        return True
+
     def get_indi_status(self):
         """Return INDI diagnostics if the motor is an INDIMotor, else None."""
         if hasattr(self.motor, "get_indi_status"):
