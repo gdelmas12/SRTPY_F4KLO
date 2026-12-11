@@ -30,5 +30,22 @@ coordinate_system: equatorial
 
 # Observer location — required when coordinate_system is 'equatorial'.
 # Must match STATION in config.yaml.
-latitude: 42.5    # degrees, positive north
-longitude: -71.5  # degrees, positive east
+latitude: 48.893995   # degrees, positive north
+longitude: 2.387856   # degrees, positive east
+
+# INDI switch property used to park/unpark the antenna (PARK / UNPARK elements).
+# point() sends UNPARK first when the antenna is parked; stow sends PARK.
+# Set to "" for a device without a park function.
+park_property: TELESCOPE_PARK
+
+# INDI switch property choosing what happens when a Goto arrives (TRACK / SLEW).
+# Object pointing sends TRACK (the driver follows the object); a fixed azel /
+# cal position sends SLEW (motors stopped on arrival: transit / drift scan).
+# Set to "" for a device without this property.
+coord_set_property: ON_COORD_SET
+
+# INDI switch property for the motor power, and its "on" element. Switched on
+# before every Goto (the F4KLO driver cuts the power at the park position and
+# after a delay without movement). Set power_property to "" if there is none.
+power_property: Puissance
+power_on_element: Puissance On
