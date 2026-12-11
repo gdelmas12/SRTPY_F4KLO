@@ -259,8 +259,23 @@ class INDIMotor(Motor):
             val_a, val_b = az, el
             print(f"[INDIMotor] point(az={az:.2f}°, el={el:.2f}°)")
 
-        self._client.set_and_send_float(self._device, self._az_prop, self._az_elem, val_a)
-        self._client.set_and_send_float(self._device, self._el_prop, self._el_elem, val_b)
+        if self._az_prop == self._el_prop:
+            # Les deux éléments sont dans le même vecteur (EQUATORIAL_EOD_COORD,
+            # HORIZONTAL_COORD…) : les régler tous les deux puis envoyer le vecteur
+            # UNE seule fois. Deux set_and_send_float successifs envoient chacun le
+            # vecteur complet : le premier part avec le nouvel élément A et l'ancien
+            # élément B, ce qui déclenche un premier Goto vers une cible fausse.
+            vector = self._client.get_vector(self._device, self._az_prop)
+            if vector is None:
+                raise RuntimeError(
+                    f"propriété INDI {self._az_prop!r} absente sur {self._device!r}"
+                )
+            vector.get_element(self._az_elem).set_float(val_a)
+            vector.get_element(self._el_elem).set_float(val_b)
+            self._client.send_vector(vector)
+        else:
+            self._client.set_and_send_float(self._device, self._az_prop, self._az_elem, val_a)
+            self._client.set_and_send_float(self._device, self._el_prop, self._el_elem, val_b)
         # Do not update _az/_el here — the poll thread will read the actual
         # position from the INDI server, avoiding a false "on target" state.
 
