@@ -1,0 +1,19 @@
+# Contexte de build minimal : on ne copie que le nécessaire.
+.git
+.gitignore
+.gitattributes
+**/__pycache__/
+**/*.pyc
+*.egg-info/
+srt_py.egg-info/
+.claude/
+docs/
+news/
+examples/
+scripts/
+config-vsrt/
+# Sauvegardes / sorties éventuelles
+**/SRT-Saves/
+**/SRT_RAW_SAVE*/
+# Fichiers Claude / notes
+CLAUDE.local.md
