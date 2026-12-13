@@ -1,8 +1,9 @@
 SOFTWARE: Small Radio Telescope
 STATION:
-  latitude: 42.5
-  longitude: -71.5
-  name: Haystack
+  # Radiotélescope F4KLO, La Villette (mêmes valeurs que le pilote INDI)
+  latitude: 48.893995
+  longitude: 2.387856
+  name: La Villette
 EMERGENCY_CONTACT:
   name: John Doe
   email: test@example.com
@@ -13,6 +14,8 @@ AZLIMITS:
 ELLIMITS:
   lower_bound: 0.0
   upper_bound: 89.0
+# Avec MOTOR_TYPE: INDI et un pilote qui a un parking (TELESCOPE_PARK), stow
+# envoie PARK au pilote et cette position n'est pas utilisée.
 STOW_LOCATION:
   azimuth: 38.0
   elevation: 0.0

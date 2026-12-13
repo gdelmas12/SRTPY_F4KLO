@@ -28,6 +28,41 @@ from .radio_control.radio_task_starter import (
 from .utilities.object_tracker import EphemerisTracker
 from .utilities.functions import azel_within_range, get_spectrum
 
+# Attente maximale de l'arrivée au parking INDI dans stow() (secondes).
+# À ~0,25°/s, un demi-tour complet de l'antenne de La Villette prend ~12 min.
+STOW_TIMEOUT = 900
+# Attente d'arrivée sur une cible (point_at_*) : abandon si l'écart à la cible
+# ne diminue plus pendant POINTING_STALL secondes (ordre refusé, par exemple
+# verrou tenu par un autre poste), ou au bout de POINTING_TIMEOUT secondes.
+POINTING_STALL = 60
+POINTING_TIMEOUT = 900
+# INDI : envois au plus pour une même consigne. Les AD/Déc envoyées sont calculées
+# au moment de l'ordre ; après un long trajet l'antenne arrive à côté de la
+# position az/el voulue (le ciel a tourné). Si le pilote a fini (plus Busy) sans
+# que la cible soit atteinte, la consigne est renvoyée, recalculée, au plus
+# INDI_MAX_SENDS fois en tout, espacées d'au moins INDI_RESEND_DELAY secondes, et
+# jamais une fois la cible atteinte (on ne ramène pas l'antenne contre un autre poste).
+INDI_MAX_SENDS = 3
+INDI_RESEND_DELAY = 15
+# Tolérance de pointage (degrés), en distance angulaire sur le ciel.
+POINTING_TOLERANCE = 0.5
+
+
+def azel_separation(azel_a, azel_b):
+    """Angular distance in degrees between two (az, el) positions.
+
+    Unlike comparing azimuth and elevation separately (azel_within_range),
+    it does not blow up near the zenith, where a tiny pointing error is a
+    large azimuth difference.
+    """
+    az1, el1, az2, el2 = map(np.radians, (*azel_a, *azel_b))
+    cos_d = np.sin(el1) * np.sin(el2) + np.cos(el1) * np.cos(el2) * np.cos(az1 - az2)
+    return float(np.degrees(np.arccos(np.clip(cos_d, -1.0, 1.0))))
+
+
+def azel_close(azel_a, azel_b, tolerance=POINTING_TOLERANCE):
+    return azel_separation(azel_a, azel_b) <= tolerance
+
 
 class SmallRadioTelescopeDaemon:
     """
@@ -151,6 +186,20 @@ class SmallRadioTelescopeDaemon:
         self.rotor_cmd_location = tuple(
             map(add, self.rotor_destination, self.rotor_offsets)
         )
+        # Consigne "au parking" : tant que rotor_cmd_location EST cet objet
+        # (comparaison d'identité), update_rotor_status() suit la position sans
+        # envoyer d'ordre au moteur. Toute nouvelle consigne (azel, suivi…)
+        # remplace le tuple et rend la main au pointage normal.
+        self._parked_cmd = None
+        if self.motor_type == "INDI" and self.rotor.park_complete():
+            self._parked_cmd = self.rotor_cmd_location
+        # INDI : dernière consigne réellement envoyée au moteur. La position
+        # lue au démarrage compte comme déjà envoyée, pour ne rien envoyer
+        # tant qu'aucune cible n'est demandée.
+        self._last_sent_cmd = self.rotor_cmd_location
+        self._sends = 1             # envois de _last_sent_cmd
+        self._last_send_time = 0.0
+        self._cmd_reached = True    # la position de départ est « atteinte »
         self.is_pointing = False  # True while antenna is slewing to a target
 
         # Create Radio Processing Task (Wrapper for GNU Radio Script)
@@ -306,8 +355,7 @@ class SmallRadioTelescopeDaemon:
             self.ephemeris_cmd_location = object_id
             self.rotor_destination = new_rotor_cmd_location
             self.rotor_cmd_location = new_rotor_cmd_location
-            while not azel_within_range(self.rotor_location, self.rotor_cmd_location):
-                sleep(0.1)
+            self._wait_on_target()
         else:
             self.log_message(f"Object {object_id} Not in Motor Bounds")
             self.ephemeris_cmd_location = None
@@ -343,8 +391,7 @@ class SmallRadioTelescopeDaemon:
         if self.rotor.angles_within_bounds(*new_rotor_cmd_location):
             self.rotor_destination = new_rotor_destination
             self.rotor_cmd_location = new_rotor_cmd_location
-            while not azel_within_range(self.rotor_location, self.rotor_cmd_location):
-                sleep(0.1)
+            self._wait_on_target()
         else:
             self.log_message(
                 f"Object at {new_rotor_cmd_location} Not in Motor Bounds")
@@ -370,10 +417,55 @@ class SmallRadioTelescopeDaemon:
         if self.rotor.angles_within_bounds(*new_rotor_cmd_location):
             self.rotor_offsets = new_rotor_offsets
             self.rotor_cmd_location = new_rotor_cmd_location
-            while not azel_within_range(self.rotor_location, self.rotor_cmd_location):
-                sleep(0.1)
+            self._wait_on_target()
         else:
             self.log_message(f"Offset {new_rotor_offsets} Out of Bounds")
+
+    def _wait_on_target(self):
+        """Wait until the antenna reaches the current command location.
+
+        The command location may move while waiting (object tracking). Gives
+        up, with a log message, when the distance to the target has not
+        decreased for POINTING_STALL seconds (for an INDI motor: command
+        refused, e.g. the antenna is locked by another client) or after
+        POINTING_TIMEOUT seconds, so that the command queue is not blocked.
+
+        Returns
+        -------
+        bool
+            True if the antenna reached the target.
+        """
+        start = time()
+        best = None
+        best_time = start
+        # Ordre explicite (azel, objet, offset…) : réarme les envois INDI, même
+        # vers la position de la consigne précédente (antenne déplacée depuis
+        # par un autre poste, par exemple).
+        # (Le délai INDI_RESEND_DELAY depuis le dernier envoi reste appliqué :
+        # pas de doublon si la boucle moteur vient d'envoyer cette consigne.)
+        self._sends = min(self._sends, 1)
+        self._cmd_reached = False
+        while not azel_close(self.rotor_location, self.rotor_cmd_location):
+            now = time()
+            dist = azel_separation(self.rotor_location, self.rotor_cmd_location)
+            if best is None or dist < best - 0.1 or self.rotor.is_busy():
+                # le pilote annonce un mouvement (Busy) : ce n'est pas un blocage
+                best, best_time = min(dist, best if best is not None else dist), now
+            elif now - best_time > POINTING_STALL:
+                self.log_message(
+                    f"L'antenne ne se rapproche plus de la cible {self.rotor_cmd_location} "
+                    f"depuis {POINTING_STALL} s (ordre refusé ? antenne tenue par un autre "
+                    "poste ?) : abandon de l'attente"
+                )
+                return False
+            if now - start > POINTING_TIMEOUT:
+                self.log_message(
+                    f"Cible {self.rotor_cmd_location} non atteinte après "
+                    f"{POINTING_TIMEOUT} s : abandon de l'attente"
+                )
+                return False
+            sleep(0.1)
+        return True
 
     def stow(self):
         """Moves the Antenna Back to Its Stow Location
@@ -385,6 +477,25 @@ class SmallRadioTelescopeDaemon:
         self.ephemeris_cmd_location = None
         self.radio_queue.put(("soutrack", "at_stow"))
         self.rotor_offsets = (0.0, 0.0)
+        if self.motor_type == "INDI":
+            # Le moteur INDI connaît sa position de parking : on lui envoie PARK
+            # plutôt qu'un pointage vers STOW_LOCATION (que le pilote refuserait
+            # d'ailleurs ensuite tant que l'antenne reste parquée).
+            parked_cmd = tuple(self.rotor_location)
+            self._parked_cmd = parked_cmd
+            self.rotor_destination = parked_cmd
+            self.rotor_cmd_location = parked_cmd
+            if self.rotor.park():
+                deadline = time() + STOW_TIMEOUT
+                while not self.rotor.park_complete():
+                    if time() > deadline:
+                        self.log_message(
+                            f"Parking non atteint après {STOW_TIMEOUT} s"
+                        )
+                        break
+                    sleep(0.5)
+                return
+            self._parked_cmd = None
         self.rotor_destination = self.stow_location
         self.rotor_cmd_location = self.stow_location
         while not azel_within_range(self.rotor_location, self.rotor_cmd_location):
@@ -562,8 +673,7 @@ class SmallRadioTelescopeDaemon:
             self.ephemeris_cmd_location = name
             self.rotor_destination = new_rotor_cmd_location
             self.rotor_cmd_location = new_rotor_cmd_location
-            while not azel_within_range(self.rotor_location, self.rotor_cmd_location):
-                sleep(0.1)
+            self._wait_on_target()
         else:
             self.log_message(f"Object {name} Not in Motor Bounds")
             self.ephemeris_cmd_location = None
@@ -621,10 +731,55 @@ class SmallRadioTelescopeDaemon:
         while True:
             try:
                 current_rotor_cmd_location = self.rotor_cmd_location
-                if not azel_within_range(
-                    self.rotor_location, current_rotor_cmd_location
-                ):
+                parking = current_rotor_cmd_location is self._parked_cmd
+                if self.motor_type == "INDI":
+                    # Le pilote INDI garde sa cible et la suit lui-même : on
+                    # n'envoie un ordre que pour une NOUVELLE consigne (cible
+                    # déplacée de plus de 0,5° depuis le dernier envoi, ou
+                    # antenne pas sur la cible). Une antenne déplacée par un
+                    # autre poste alors que la consigne n'a pas changé n'est
+                    # pas ramenée de force, et un ordre refusé n'est pas
+                    # renvoyé en boucle.
+                    last = self._last_sent_cmd
+                    on_target = azel_close(self.rotor_location, current_rotor_cmd_location)
+                    if parking:
+                        to_send = False
+                    elif not azel_close(current_rotor_cmd_location, last):
+                        # nouvelle cible (plus de 0,5° de la dernière envoyée)
+                        to_send = True
+                        self._sends = 1
+                        self._cmd_reached = False
+                    else:
+                        # même cible, ou mise à jour du suivi d'un objet : le
+                        # pilote y va déjà (Busy) ou la suit (TRACK). Nouvel
+                        # essai seulement s'il s'est arrêté à côté (voir
+                        # INDI_MAX_SENDS) ; jamais une fois la cible atteinte.
+                        if on_target:
+                            self._cmd_reached = True
+                        to_send = (
+                            not on_target
+                            and not self._cmd_reached
+                            and self._sends < INDI_MAX_SENDS
+                            and time() - self._last_send_time > INDI_RESEND_DELAY
+                            and not self.rotor.is_busy()
+                        )
+                        if to_send:
+                            self._sends += 1
+                    if to_send:
+                        self._last_sent_cmd = current_rotor_cmd_location
+                        self._last_send_time = time()
+                else:
+                    to_send = not azel_within_range(
+                        self.rotor_location, current_rotor_cmd_location
+                    )
+                if to_send:
                     self.is_pointing = True
+                    if self.motor_type == "INDI":
+                        # Objet suivi (soleil, source…) : le pilote poursuit.
+                        # Position fixe (azel, cal, points d'un balayage) :
+                        # moteurs arrêtés à l'arrivée = transit, comme sur un
+                        # SRT à monture azimutale.
+                        self.rotor.set_tracking(self.ephemeris_cmd_location is not None)
                     self.rotor.set_azimuth_elevation(
                         *current_rotor_cmd_location)
                     sleep(1)
@@ -673,6 +828,10 @@ class SmallRadioTelescopeDaemon:
                 self.log_message(str(e))
             except ValueError as e:
                 self.log_message(str(e))
+            except RuntimeError as e:
+                # ex. UNPARK refusé : ne pas tuer le thread, ne pas boucler à vide
+                self.log_message(str(e))
+                sleep(5)
 
     def update_status(self):
         """Periodically Publishes Daemon Status for Dashboard (or any other subscriber)
